@@ -11,17 +11,17 @@ etfs:
     category: "offense"
     max_weight: 35
     qdii: true
-    note: "全球AI与美元科技引擎，与A股周期错位对冲"
+    note: "国泰纳斯达克100（T+0 QDII），全球AI与美元科技引擎，与A股周期错位对冲"
     keywords: ["Nasdaq", "Fed", "Nvidia", "AI", "US stocks", "纳指", "美股", "美联储", "英伟达", "科技"]
 
-  - code: "159819"
-    name: "人工智能ETF"
+  - code: "515750"
+    name: "科技50ETF"
     role: "A股科技进攻"
     category: "offense"
     max_weight: 35
     qdii: false
-    note: "A股算力与AI应用高弹性矛，流动性宽松时领涨"
-    keywords: ["AI", "chip", "semiconductor", "人工智能", "算力", "芯片", "半导体", "大模型"]
+    note: "富国中证科技50策略，覆盖A股核心科技龙头，流动性宽松时弹性大"
+    keywords: ["AI", "chip", "semiconductor", "科技", "人工智能", "算力", "芯片", "半导体", "电子"]
 
   - code: "159928"
     name: "消费ETF"
@@ -29,7 +29,7 @@ etfs:
     category: "offense"
     max_weight: 35
     qdii: false
-    note: "捕捉国内经济复苏、促消费政策与CPI温和回升"
+    note: "汇添富中证主要消费，捕捉国内经济复苏、促消费政策与CPI回升"
     keywords: ["China economy", "consumption", "retail", "CPI", "消费", "社零", "白酒", "内需", "刺激"]
 
   - code: "512890"
@@ -38,7 +38,7 @@ etfs:
     category: "defense"
     max_weight: 35
     qdii: false
-    note: "高分红+低波动压舱石，与科技成长形成强跷跷板"
+    note: "华泰柏瑞红利低波，高分红+低波动压舱石，与科技成长形成强跷跷板"
     keywords: ["dividend", "bank", "utility", "红利", "高股息", "银行", "电力", "央企"]
 
   - code: "518880"
@@ -47,7 +47,7 @@ etfs:
     category: "hedge"
     max_weight: 35
     qdii: false
-    note: "对冲美联储降息、通胀、汇率与地缘冲突"
+    note: "华安黄金ETF（T+0），对冲美联储降息、通胀、汇率与地缘冲突"
     keywords: ["gold", "bullion", "Fed", "geopolitical", "inflation", "黄金", "金价", "降息", "避险", "通胀"]
 
   - code: "511090"
@@ -56,5 +56,5 @@ etfs:
     category: "hedge"
     max_weight: 40
     qdii: false
-    note: "经济偏弱或股市大跌时的避风港与利率下行收益来源"
+    note: "鹏扬30年国债ETF（T+0），经济偏弱或股市大跌时的避风港与利率下行收益来源"
     keywords: ["bond", "treasury", "yield", "rate cut", "PBOC", "国债", "债市", "利率", "降准", "降息"]
