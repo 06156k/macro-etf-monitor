@@ -1,0 +1,18 @@
+# 消费 ETF 监控配置
+lookback_days: 120
+cache_dir: data
+report_dir: reports
+
+etfs:
+  - code: "159928"
+    name: "消费ETF"
+    note: "汇添富中证主要消费"
+  - code: "512690"
+    name: "酒ETF"
+    note: "鹏华中证酒"
+  - code: "515170"
+    name: "食品饮料ETF"
+    note: "华夏中证细分食品饮料"
+  - code: "159936"
+    name: "可选消费ETF"
+    note: "广发中证全指可选消费"
