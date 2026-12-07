@@ -1,21 +1,27 @@
-"""高信噪比全球宏观财经新闻筛选与板块归因模块（严滤个股与盘面噪音，只留能影响中期趋势的大事）。"""
+"""高信噪比全球宏观财经新闻筛选与板块归因模块（Reuters 路透社 + Bloomberg/FT + 国内宏观政策）。"""
 
 from __future__ import annotations
 
 import re
+import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Tuple
 
 import requests
 
 
-# 新浪财经 7x24 分频道接口：tag_id=1(宏观) / 3(国际) / 6(期货商品与债汇)
-SINA_CHANNELS = [
-    ("宏观政策", "https://zhibo.sina.com.cn/api/zhibo/feed?page=1&page_size=100&zhibo_id=152&tag_id=1"),
-    ("全球市场", "https://zhibo.sina.com.cn/api/zhibo/feed?page=1&page_size=100&zhibo_id=152&tag_id=3"),
-    ("商品债汇", "https://zhibo.sina.com.cn/api/zhibo/feed?page=1&page_size=100&zhibo_id=152&tag_id=6"),
+# 一手国际顶级财经媒体（通过 Google News RSS 精准定向检索）
+INTL_RSS_FEEDS = [
+    ("Reuters 路透社", "https://news.google.com/rss/search?q=site:reuters.com+(Fed+OR+inflation+OR+gold+OR+Nasdaq+OR+China+economy+OR+treasury)+when:3d&hl=en-US&gl=US&ceid=US:en"),
+    ("Bloomberg/FT", "https://news.google.com/rss/search?q=(site:bloomberg.com+OR+site:ft.com)+(Fed+OR+rates+OR+gold+OR+AI+OR+China+OR+bonds)+when:3d&hl=en-US&gl=US&ceid=US:en"),
 ]
 
-# 严格噪音黑名单：个股公告、琐碎国标、纯盘面复读机一律剔除
+# 国内宏观政策补充（仅取宏观政策与商品债汇频道，不拉个股杂讯）
+SINA_CHANNELS = [
+    ("国内宏观", "https://zhibo.sina.com.cn/api/zhibo/feed?page=1&page_size=60&zhibo_id=152&tag_id=1"),
+    ("商品债汇", "https://zhibo.sina.com.cn/api/zhibo/feed?page=1&page_size=60&zhibo_id=152&tag_id=6"),
+]
+
+# 严格噪音黑名单
 NOISE_PATTERNS = (
     "*st", "公告", "减持", "增持", "回购", "中标", "问询函", "互动平台", "龙虎榜",
     "涨停", "跌停", "股权划转", "实控人", "控股股东", "董事会", "监事会", "聘任",
@@ -24,79 +30,104 @@ NOISE_PATTERNS = (
     "净买入", "净卖出", "成交额突破", "主力资金", "大宗交易", "新股申购",
 )
 
-# 高价值宏观事件白名单与权重（宁缺毋滥，只留真正影响几周~几个月趋势的大事）
+# 高价值中英文宏观事件白名单与权重
 MACRO_WEIGHTS: List[Tuple[str, int, str]] = [
+    # 英文国际宏观关键词（Reuters / Bloomberg / FT）
+    ("fed", 9, "美联储货币政策风向，直接影响纳指、黄金与全球利率"),
+    ("powell", 9, "美联储主席表态，牵动全球降息/加息预期"),
+    ("payroll", 8, "美国非农就业数据，决定美联储利率路径"),
+    ("inflation", 8, "全球通胀趋势，影响利率、黄金与股市估值"),
+    ("cpi", 8, "通胀核心指标，影响利率与消费/黄金"),
+    ("rate cut", 9, "降息预期升温，通常利好黄金、国债与科技股"),
+    ("rate hike", 9, "加息预期升温，通常压制科技估值与黄金"),
+    ("treasury", 8, "美债收益率变化，全球资产定价之锚"),
+    ("yield", 7, "债券收益率异动，牵动股债跷跷板"),
+    ("gold", 8, "黄金/避险主线动态，直接关联黄金ETF"),
+    ("bullion", 8, "贵金属与央行购金主线"),
+    ("tariff", 8, "关税与贸易政策冲击，影响美股、A股与避险黄金"),
+    ("nvidia", 7, "全球AI算力风向标，联动纳指与科技50"),
+    ("nasdaq", 7, "美股科技风向，直接对应纳指ETF"),
+    ("china", 6, "海外机构对中国宏观与政策的最新定价"),
+    ("stimulus", 8, "宏观刺激政策预期，催化顺周期与消费板块"),
+    ("pboc", 8, "中国央行货币政策信号，影响国债与A股流动性"),
+    ("boj", 7, "日本央行加息/汇率风险，影响全球套息交易与美股"),
+    # 中文宏观关键词
     ("政治局", 10, "国内顶层定调，直接影响A股整体与消费/科技预期"),
     ("中央经济工作", 10, "年度宏观政策总纲，决定财政与货币力度"),
     ("美联储", 9, "全球流动性总开关，影响纳指、黄金与美债"),
-    ("鲍威尔", 9, "美联储主席表态，直接牵动降息预期"),
-    ("非农", 8, "美国就业核心数据，影响美联储降息节奏"),
-    ("pce", 8, "美联储最看重的通胀指标"),
-    ("cpi", 7, "通胀核心指标，影响利率与消费/黄金"),
+    ("非农", 8, "美国就业核心数据，影响美联储利率路径"),
     ("降息", 8, "宽松货币信号，通常利好黄金、国债与科技成长"),
     ("降准", 8, "国内释放流动性，利好债市与A股风险偏好"),
-    ("央行", 7, "货币政策与流动性风向标"),
     ("财政部", 8, "财政发力/发债/补贴政策核心来源"),
     ("特别国债", 8, "影响国债供给与内需刺激力度"),
     ("社保基金", 8, "长期增量资金入市信号，利好红利低波与核心权益"),
     ("促消费", 8, "直接催化消费ETF基本面预期"),
     ("以旧换新", 8, "消费补贴核心抓手，直接关联消费板块"),
-    ("社零", 7, "国内消费景气度核心数据"),
     ("关税", 8, "贸易与通胀冲击，直接影响美股、A股与避险黄金"),
-    ("制裁", 7, "地缘与供应链冲击，利好黄金避险或国产替代"),
-    ("英伟达", 7, "全球AI算力风向标，联动纳指与A股科技50"),
-    ("openai", 7, "全球AI产业迭代核心事件"),
-    ("半导体", 6, "科技周期核心链条，联动科技50与纳指"),
+    ("央行", 7, "货币政策与流动性风向标"),
+    ("黄金", 7, "避险与贵金属主线动态"),
     ("人工智能", 6, "科技主线核心叙事"),
-    ("美债收益率", 8, "全球资产定价之锚，牵动纳指与黄金"),
-    ("购金", 8, "各国央行购金是黄金长期牛市硬支撑"),
-    ("黄金储备", 8, "央行黄金储备变化，决定黄金中长期底座"),
-    ("地缘", 7, "冲突升温直接驱动黄金与国债避险"),
-    ("路透", 5, "国际权威媒体信源"),
-    ("彭博", 5, "国际权威媒体信源"),
-    ("高盛", 4, "顶级投行宏观研判"),
-    ("摩根", 4, "顶级投行宏观研判"),
+    ("半导体", 6, "科技周期核心链条"),
+    ("高盛", 5, "顶级投行宏观研判"),
+    ("中金", 4, "国内头部机构宏观研判"),
 ]
 
 
 def fetch_macro_news(
     etf_configs: List[Dict[str, Any]],
-    timeout: float = 5.0,
+    timeout: float = 6.0,
     max_per_etf: int = 2,
 ) -> Dict[str, Any]:
-    """拉取并严格筛选高价值宏观新闻（剔除个股与盘面噪音），按 6 大板块精准归因。"""
-    scored_items: List[Tuple[int, Dict[str, str]]] = []
+    """拉取 Reuters/Bloomberg/FT 一手国际宏观新闻 + 国内核心政策快讯，严滤噪音。"""
+    intl_items: List[Tuple[int, Dict[str, str]]] = []
+    cn_items: List[Tuple[int, Dict[str, str]]] = []
     seen_titles = set()
 
+    def _process(raw_item: Dict[str, str], bucket: List[Tuple[int, Dict[str, str]]], min_score: int) -> None:
+        title = raw_item["title"]
+        key = re.sub(r"\s+", "", title)[:35].lower()
+        if not key or key in seen_titles or _is_noise(title):
+            return
+        importance, reason = _score_macro_importance(title)
+        if importance < min_score:
+            return
+        seen_titles.add(key)
+        raw_item["importance"] = str(importance)
+        raw_item["reason"] = reason
+        bucket.append((importance, raw_item))
+
+    # 1. 一手国际顶级媒体（Reuters / Bloomberg / FT）
+    for label, url in INTL_RSS_FEEDS:
+        for item in _fetch_rss(url, label, timeout=timeout):
+            _process(item, intl_items, min_score=6)
+
+    # 2. 国内核心宏观政策
     for channel_name, url in SINA_CHANNELS:
-        for raw_item in _fetch_sina_channel(url, channel_name, timeout=timeout):
-            title = raw_item["title"]
-            key = re.sub(r"\s+", "", title)[:35].lower()
-            if not key or key in seen_titles:
-                continue
-            if _is_noise(title):
-                continue
+        for item in _fetch_sina_channel(url, channel_name, timeout=timeout):
+            _process(item, cn_items, min_score=8)
 
-            importance, reason = _score_macro_importance(title)
-            if importance < 6:
-                continue
+    intl_items.sort(key=lambda x: x[0], reverse=True)
+    cn_items.sort(key=lambda x: x[0], reverse=True)
 
-            seen_titles.add(key)
-            raw_item["importance"] = str(importance)
-            raw_item["reason"] = reason
-            scored_items.append((importance, raw_item))
+    # 头条强制均衡配比：前 5 条优先 Reuters/Bloomberg/FT + 前 5 条国内高价值宏观
+    top_intl = [it for _, it in intl_items[:5]]
+    top_cn = [it for _, it in cn_items[:5]]
+    headlines: List[Dict[str, str]] = []
+    for a, b in zip(top_intl, top_cn):
+        headlines.extend([a, b])
+    if len(top_intl) > len(top_cn):
+        headlines.extend(top_intl[len(top_cn):])
+    elif len(top_cn) > len(top_intl):
+        headlines.extend(top_cn[len(top_intl):])
 
-    # 按宏观重要性从高到低排序，宁缺毋滥
-    scored_items.sort(key=lambda x: x[0], reverse=True)
-    quality_items = [it for _, it in scored_items]
+    all_quality = [it for _, it in intl_items] + [it for _, it in cn_items]
 
-    # 按 6 大 ETF 关键词归类
     by_code: Dict[str, List[Dict[str, str]]] = {}
     for cfg in etf_configs:
         code = cfg["code"]
         kws = [k.lower() for k in cfg.get("keywords", [])]
         matched = []
-        for item in quality_items:
+        for item in all_quality:
             text = f"{item['title']} {item['reason']}".lower()
             if any(kw in text for kw in kws):
                 matched.append(item)
@@ -105,9 +136,9 @@ def fetch_macro_news(
         by_code[code] = matched
 
     return {
-        "headlines": quality_items[:10],
+        "headlines": headlines[:10],
         "by_code": by_code,
-        "total_fetched": len(quality_items),
+        "total_fetched": len(all_quality),
     }
 
 
@@ -130,6 +161,34 @@ def _score_macro_importance(text: str) -> Tuple[int, str]:
     return score, best_reason
 
 
+def _fetch_rss(url: str, fallback_source: str, timeout: float = 6.0) -> List[Dict[str, str]]:
+    headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
+    try:
+        resp = requests.get(url, headers=headers, timeout=timeout)
+        resp.raise_for_status()
+        root = ET.fromstring(resp.content)
+    except Exception:  # noqa: BLE001
+        return []
+
+    items: List[Dict[str, str]] = []
+    for node in root.findall(".//item")[:25]:
+        title = (node.findtext("title") or "").strip()
+        link = (node.findtext("link") or "").strip()
+        pub_date = (node.findtext("pubDate") or "").strip()[:16]
+        source_el = node.find("source")
+        source = (source_el.text.strip() if source_el is not None and source_el.text else fallback_source)
+        # 去掉 Google News 标题尾部重复的 " - Reuters"
+        clean_title = re.sub(r"\s+-\s+(Reuters|Bloomberg|Financial Times|FT)$", "", title, flags=re.I)
+        if clean_title and link:
+            items.append({
+                "title": clean_title,
+                "link": link,
+                "source": source,
+                "pub_date": pub_date,
+            })
+    return items
+
+
 def _fetch_sina_channel(url: str, channel_name: str, timeout: float = 5.0) -> List[Dict[str, str]]:
     headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
     try:
@@ -147,9 +206,9 @@ def _fetch_sina_channel(url: str, channel_name: str, timeout: float = 5.0) -> Li
             continue
         link = str(row.get("docurl") or "https://finance.sina.com.cn/7x24/").strip()
         pub_date = str(row.get("create_time") or "").strip()[:16]
-        source = f"{channel_name}·援引路透" if "路透" in text else f"新浪{channel_name}"
+        source = f"{channel_name}·援引路透" if "路透" in text else channel_name
         items.append({
-            "title": text[:120] + ("..." if len(text) > 120 else ""),
+            "title": text[:115] + ("..." if len(text) > 115 else ""),
             "link": link,
             "source": source,
             "pub_date": pub_date,
