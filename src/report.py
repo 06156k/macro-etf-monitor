@@ -229,16 +229,24 @@ def _render_html(
           {news_html}
         </section>""")
 
-    # 全球宏观财经头条（Reuters 等）
+    # 全球宏观财经头条（高信噪比精选）
     if headlines:
-        hl_items = "".join(
-            f'<li><span class="src-tag">{html.escape(h["source"])}</span> '
-            f'<a href="{html.escape(h["link"])}" target="_blank" rel="noopener noreferrer">{html.escape(h["title"])}</a>'
-            f'<span class="muted xs"> {html.escape(h["pub_date"])}</span></li>'
-            for h in headlines[:8]
-        )
+        hl_list = []
+        for h in headlines[:8]:
+            reason_txt = h.get("reason", "")
+            reason_div = (
+                f'<div class="muted xs" style="margin-top:2px;">💡 为什么值得看：{html.escape(reason_txt)}</div>'
+                if reason_txt
+                else ""
+            )
+            hl_list.append(
+                f'<li style="margin-bottom:8px;"><span class="src-tag">{html.escape(h["source"])}</span> '
+                f'<a href="{html.escape(h["link"])}" target="_blank" rel="noopener noreferrer"><strong>{html.escape(h["title"])}</strong></a>'
+                f'<span class="muted xs"> {html.escape(h["pub_date"])}</span>{reason_div}</li>'
+            )
+        hl_items = "".join(hl_list)
     else:
-        hl_items = '<li class="muted">当前网络未能拉取到外部 RSS 头条（行情与配置计算不受影响）。</li>'
+        hl_items = '<li class="muted">今日暂无达到高重要性阈值的宏观大事件（宁缺毋滥，不塞噪音）。</li>'
 
     lessons_json = json.dumps(MACRO_LESSONS, ensure_ascii=False)
     risk_temp = macro.get("risk_temp", 50)
