@@ -1,4 +1,4 @@
-"""全球宏观对冲 ETF 每日决策与小白成长看板生成器（Markdown + 交互式 HTML）。"""
+"""全球宏观对冲 ETF 每日决策与小白成长看板生成器（炫酷动效 + 交互式浮窗版）。"""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 
-BAR_COLORS = ["#2563eb", "#7c3aed", "#ea580c", "#0d9488", "#d97706", "#059669"]
+BAR_COLORS = ["#3b82f6", "#8b5cf6", "#f97316", "#14b8a6", "#eab308", "#10b981"]
 
 MACRO_LESSONS = [
     ("第 1 课：为什么叫“全天候宏观对冲”？", "经济只有四种主要状态：增长向上/向下 × 通胀向上/向下。股票（科技/消费）吃增长，黄金吃通胀与避险，国债吃经济放缓与降息，红利低波吃震荡防守。池子里 6 只资产互为跷跷板，永远有资产在走趋势。"),
@@ -17,13 +17,13 @@ MACRO_LESSONS = [
     ("第 3 课：为什么要“连续 2 天确认”防假突破？", "价格刚穿过均线的第一天，常出现次日立刻跌回的“假突破”。多等 1 天确认，虽然少赚一点点鱼头，但能帮你少挨 70% 的反复打脸磨损。"),
     ("第 4 课：美联储降息预期，为什么同时利好黄金和纳指？", "降息意味着美元存款利息变低、借钱成本下降。黄金不生息，利率越低持有黄金的机会成本越低；科技股看重未来现金流，利率越低估值越容易抬升。"),
     ("第 5 课：什么是股债跷跷板（30年国债 ETF 的价值）？", "当经济数据偏弱、股市情绪恐慌时，大资金会撤出股票、涌入最安全的长期国债，推高国债价格。所以在股市全线走弱时，国债 ETF 往往逆势走强，成为你的避风港。"),
-    ("第 6 课：红利低波为什么被称为“熊市收租婆”？", "红利低波精选高股息、低波动的成熟龙头（银行、电力、煤炭、高速等）。虽然牛市涨得不如 AI 快，但高分红提供了扎实的安全垫，震荡市非常抗跌。"),
+    ("第 6 课：红利低波为什么被称为“熊市收租婆”？", "红利低波精选高股息、低波动的成熟龙头（银行、电力、煤炭、高速等）。虽然牛市涨得不如科技快，但高分红提供了扎实的安全垫，震荡市非常抗跌。"),
     ("第 7 课：买美股 QDII（如 513100 纳指）一定要看什么？", "看【场内溢价率】！当大家疯狂抢买场内纳指 ETF 而基金公司外汇额度受限时，场内价格会远高于实际净值。溢价率超过 3%–5% 时追高，哪怕美股不跌，溢价回落也会让你亏钱。"),
-    ("第 8 课：什么是“风险平价（波动率倒数加权）”？", "同样是上涨趋势，国债每天波动 0.5%，而 AI 可能每天波动 3%。如果各买一半，组合的涨跌几乎全被 AI 绑架。按波动率倒数分配权重，能让稳健资产和弹性资产对组合风险贡献更均衡。"),
+    ("第 8 课：什么是“风险平价（波动率倒数加权）”？", "同样是上涨趋势，国债每天波动 0.5%，而科技可能每天波动 3%。如果各买一半，组合的涨跌几乎全被科技绑架。按波动率倒数分配权重，能让稳健资产和弹性资产对组合风险贡献更均衡。"),
     ("第 9 课：为什么设置“偏离 ≥ 10% 或周五再平衡”？", "小白最容易犯的错是每天盯着涨跌频繁买卖，结果赚的钱全交了手续费和滑点。只在仓位偏离超过阈值或固定每周五调整，能逼自己用“规则”代替“情绪”。"),
     ("第 10 课：RSI(6) > 80 代表什么？", "RSI 衡量短期涨跌速度。超过 80 说明短线涨得太急、获利盘很重，就像短跑冲刺喘不上气，随时可能回踩休息。此时即使趋势好，也不宜一次性追高，应等回踩或分批。"),
     ("第 11 课：成交量“放量上涨”和“放量下跌”有什么区别？", "量比 > 1.5 且上涨，说明有增量资金真金白银抢筹，趋势更可信；量比 > 1.5 且大跌，说明资金恐慌出逃，短期抛压未释放完，切忌盲目接飞刀。"),
-    ("第 12 课：小白最快成长的秘诀是什么？", "坚持写“3 句话复盘日记”！每天把“最强板块 + 对应路透/财经新闻 + 自己的判断”记下来，1 个月后回头看，你会惊讶于自己对宏观因果的敏感度提升有多快。"),
+    ("第 12 课：小白最快成长的秘诀是什么？", "坚持写“3 句话复盘日记”！每天把“最强板块 + 对应路透/彭博新闻 + 自己的判断”记下来，1 个月后回头看，你会惊讶于自己对宏观因果的敏感度提升有多快。"),
 ]
 
 
@@ -39,10 +39,15 @@ def generate_reports(
 
     md_path = out_dir / f"{report_date}.md"
     html_path = out_dir / f"{report_date}.html"
+    latest_html = out_dir / "latest.html"
 
     news_data = news_data or {"headlines": [], "by_code": {}, "total_fetched": 0}
-    md_path.write_text(_render_markdown(report_date, results, macro, news_data), encoding="utf-8")
-    html_path.write_text(_render_html(report_date, results, macro, news_data), encoding="utf-8")
+    md_text = _render_markdown(report_date, results, macro, news_data)
+    html_text = _render_html(report_date, results, macro, news_data)
+
+    md_path.write_text(md_text, encoding="utf-8")
+    html_path.write_text(html_text, encoding="utf-8")
+    latest_html.write_text(html_text, encoding="utf-8")
     return md_path, html_path
 
 
@@ -86,7 +91,7 @@ def _render_markdown(
     return "\n".join(lines)
 
 
-def _build_svg_chart(recent30: List[Dict[str, Any]], width: int = 420, height: int = 115) -> str:
+def _build_svg_chart(code: str, recent30: List[Dict[str, Any]], width: int = 440, height: int = 128) -> str:
     if not recent30 or len(recent30) < 2:
         return '<div class="chart-empty">暂无走势数据</div>'
 
@@ -98,7 +103,7 @@ def _build_svg_chart(recent30: List[Dict[str, Any]], width: int = 420, height: i
 
     vmin, vmax = min(valid_vals), max(valid_vals)
     span = (vmax - vmin) or 1.0
-    pad_x, pad_y = 12, 14
+    pad_x, pad_y = 12, 16
     plot_w = width - pad_x * 2
     plot_h = height - pad_y * 2
     n = len(recent30)
@@ -108,32 +113,48 @@ def _build_svg_chart(recent30: List[Dict[str, Any]], width: int = 420, height: i
         y = pad_y + plot_h * (1.0 - (val - vmin) / span)
         return round(x, 1), round(y, 1)
 
-    close_pts = " ".join(f"{x},{y}" for x, y in (_xy(i, v) for i, v in enumerate(closes)))
-    ma_pts = " ".join(
-        f"{x},{y}"
-        for i, v in enumerate(ma20s)
-        if v > 0
-        for x, y in [_xy(i, v)]
-    )
-    last_x, last_y = _xy(n - 1, closes[-1])
+    pts_list = [_xy(i, v) for i, v in enumerate(closes)]
+    close_pts = " ".join(f"{x},{y}" for x, y in pts_list)
+    area_pts = f"{pad_x},{height - pad_y} {close_pts} {pts_list[-1][0]},{height - pad_y}"
+    ma_pts = " ".join(f"{x},{y}" for i, v in enumerate(ma20s) if v > 0 for x, y in [_xy(i, v)])
+    last_x, last_y = pts_list[-1]
     start_date = html.escape(str(recent30[0].get("date", "")))
     end_date = html.escape(str(recent30[-1].get("date", "")))
 
+    chart_payload = [
+        {"d": str(p.get("date", "")), "c": round(float(p.get("close", 0)), 4), "m": round(float(p.get("ma20", 0)), 4), "x": pts_list[i][0], "y": pts_list[i][1]}
+        for i, p in enumerate(recent30)
+    ]
+    data_attr = html.escape(json.dumps(chart_payload, ensure_ascii=False))
+    grad_id = f"grad-{code}"
+
     return f"""
-    <div class="chart-box">
+    <div class="chart-box" data-chart='{data_attr}'>
       <div class="chart-legend">
-        <span>近 {n} 交易日走势（{start_date} ~ {end_date}）</span>
-        <span><i class="dot close-dot"></i>收盘价 <i class="dot ma-dot"></i>MA20生命线</span>
+        <span>近 {n} 日趋势（{start_date} ~ {end_date}）</span>
+        <span><i class="dot close-dot"></i>收盘价 <i class="dot ma-dot"></i>MA20</span>
       </div>
-      <svg viewBox="0 0 {width} {height}" class="trend-svg" role="img" aria-label="近30日走势图">
-        <line x1="{pad_x}" y1="{pad_y}" x2="{width - pad_x}" y2="{pad_y}" class="grid-line" />
-        <line x1="{pad_x}" y1="{height - pad_y}" x2="{width - pad_x}" y2="{height - pad_y}" class="grid-line" />
-        <polyline fill="none" class="line-ma" points="{ma_pts}" />
-        <polyline fill="none" class="line-close" points="{close_pts}" />
-        <circle cx="{last_x}" cy="{last_y}" r="4" class="dot-end" />
-        <text x="{width - pad_x}" y="{pad_y - 3}" text-anchor="end" class="axis-txt">高 {vmax:.3f}</text>
-        <text x="{width - pad_x}" y="{height - 2}" text-anchor="end" class="axis-txt">低 {vmin:.3f}</text>
-      </svg>
+      <div class="svg-wrap">
+        <svg viewBox="0 0 {width} {height}" class="trend-svg" role="img" aria-label="近30日走势图">
+          <defs>
+            <linearGradient id="{grad_id}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--close)" stop-opacity="0.28" />
+              <stop offset="100%" stop-color="var(--close)" stop-opacity="0.0" />
+            </linearGradient>
+          </defs>
+          <line x1="{pad_x}" y1="{pad_y}" x2="{width - pad_x}" y2="{pad_y}" class="grid-line" />
+          <line x1="{pad_x}" y1="{height - pad_y}" x2="{width - pad_x}" y2="{height - pad_y}" class="grid-line" />
+          <polygon points="{area_pts}" fill="url(#{grad_id})" />
+          <polyline fill="none" class="line-ma" points="{ma_pts}" />
+          <polyline fill="none" class="line-close draw-line" points="{close_pts}" />
+          <line x1="0" y1="{pad_y}" x2="0" y2="{height - pad_y}" class="crosshair" style="display:none;" />
+          <circle cx="{last_x}" cy="{last_y}" r="4.5" class="dot-end pulse-dot" />
+          <circle cx="0" cy="0" r="4.5" class="hover-dot" style="display:none;" />
+          <text x="{width - pad_x}" y="{pad_y - 4}" text-anchor="end" class="axis-txt">高 {vmax:.3f}</text>
+          <text x="{width - pad_x}" y="{height - 2}" text-anchor="end" class="axis-txt">低 {vmin:.3f}</text>
+        </svg>
+        <div class="svg-tooltip" style="display:none;"></div>
+      </div>
     </div>"""
 
 
@@ -146,7 +167,6 @@ def _render_html(
     by_code = news_data.get("by_code", {})
     headlines = news_data.get("headlines", [])
 
-    # 堆叠配置比例条
     bar_segments = []
     legend_items = []
     for i, r in enumerate(results):
@@ -155,7 +175,7 @@ def _render_html(
         if w > 0:
             label = f"{r['name']} {w}%" if w >= 12 else f"{w}%"
             bar_segments.append(
-                f'<div class="bar-seg" style="width:{w}%;background:{color};" '
+                f'<div class="bar-seg" data-w="{w}" style="width:0%;background:{color};" '
                 f'title="{html.escape(r["name"])}({r["code"]}): 建议 {w}%">{html.escape(label)}</div>'
             )
         legend_items.append(
@@ -163,9 +183,8 @@ def _render_html(
             f'{html.escape(r["name"])} <strong>{w}%</strong></span>'
         )
 
-    # 强弱总览与模拟仓位对比表
     sim_rows = []
-    for i, r in enumerate(results):
+    for r in results:
         chg_cls = "up" if r["pct_chg"] >= 0 else "down"
         mom_cls = "up" if r["mom_20"] >= 0 else "down"
         sim_rows.append(f"""
@@ -174,20 +193,19 @@ def _render_html(
           <td class="{chg_cls}">{r['pct_chg']:+.2f}%</td>
           <td class="{mom_cls}">{r['mom_20']:+.1f}%</td>
           <td><strong>{r['score']}</strong></td>
-          <td><strong class="target-w">{r['target_weight']}%</strong></td>
+          <td><strong style="color:var(--accent);">{r['target_weight']}%</strong></td>
           <td><input type="number" min="0" max="100" step="1" class="sim-input" data-code="{r['code']}" data-target="{r['target_weight']}" value="0" /> %</td>
           <td class="diff-cell" id="diff-{r['code']}">--</td>
         </tr>""")
 
-    # 6 只 ETF 详细卡片
     cards = []
     for idx, r in enumerate(results):
         badge_cls = "strong" if r["score"] >= 65 else ("neutral" if r["score"] >= 45 else "weak")
         chg_cls = "up" if r["pct_chg"] >= 0 else "down"
-        qdii_badge = '<span class="qdii-tag">QDII · 买入前查溢价率</span>' if r.get("qdii") else ""
+        qdii_badge = '<span class="qdii-tag">QDII · 查溢价</span>' if r.get("qdii") else ""
         sig_li = "".join(f"<li>{html.escape(s)}</li>" for s in r["signals"])
         risk_li = "".join(f"<li>{html.escape(s)}</li>" for s in r["risks"])
-        svg_chart = _build_svg_chart(r.get("recent30", []))
+        svg_chart = _build_svg_chart(r["code"], r.get("recent30", []))
 
         matched_news = by_code.get(r["code"], [])
         if matched_news:
@@ -196,12 +214,12 @@ def _render_html(
                 f'<a href="{html.escape(n["link"])}" target="_blank" rel="noopener noreferrer">{html.escape(n["title"])}</a></li>'
                 for n in matched_news
             )
-            news_html = f'<div class="news-block"><h4>关联财经新闻（涨跌线索）</h4><ul>{news_li}</ul></div>'
+            news_html = f'<div class="news-block"><h4>关联权威财经线索</h4><ul>{news_li}</ul></div>'
         else:
-            news_html = '<div class="news-block"><h4>关联财经新闻</h4><p class="muted xs">今日暂无直接关键词命中，可对照下方全球财经头条判断宏观风向。</p></div>'
+            news_html = '<div class="news-block"><h4>关联财经线索</h4><p class="muted xs">今日暂无直接关键词命中，可对照下方国际宏观头条。</p></div>'
 
         cards.append(f"""
-        <section class="card" data-score="{r['score']}" data-weight="{r['target_weight']}" data-idx="{idx}">
+        <section class="card fade-up" style="--delay:{idx * 70}ms;" data-score="{r['score']}" data-weight="{r['target_weight']}" data-idx="{idx}">
           <div class="card-head">
             <div>
               <h3>{html.escape(r['name'])} <small>{r['code']}</small> <span class="role-tag">{html.escape(r['role'])}</span> {qdii_badge}</h3>
@@ -209,17 +227,20 @@ def _render_html(
             </div>
             <div class="head-right">
               <span class="badge {badge_cls}">{r['stance']} · {r['score']}分</span>
-              <span class="weight-pill">建议仓位 {r['target_weight']}%</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="weight-pill">建议 {r['target_weight']}%</span>
+                <button class="mini-btn detail-btn" data-code="{r['code']}">浮窗详情</button>
+              </div>
             </div>
           </div>
-          <div class="plain-box"><strong>小白人话逻辑：</strong>{html.escape(r['plain_logic'])}</div>
+          <div class="plain-box"><strong>人话逻辑：</strong>{html.escape(r['plain_logic'])}</div>
           <div class="metrics">
             <div><span>收盘价</span><strong>{r['close']}</strong></div>
             <div><span>日涨跌幅</span><strong class="{chg_cls}">{r['pct_chg']:+.2f}%</strong></div>
             <div><span>20日动量</span><strong>{r['mom_20']:+.1f}%</strong></div>
             <div><span>RSI(6) / 量比</span><strong>{r['rsi6']} / {r['vol_ratio']}</strong></div>
             <div><span>年化波动率</span><strong>{r['volatility_20']}%</strong></div>
-            <div><span>20日支撑/压力</span><strong>{r['support_20']} ~ {r['resistance_20']}</strong></div>
+            <div><span>20日区间</span><strong>{r['support_20']} ~ {r['resistance_20']}</strong></div>
           </div>
           {svg_chart}
           <div class="lists">
@@ -229,25 +250,44 @@ def _render_html(
           {news_html}
         </section>""")
 
-    # 全球宏观财经头条（高信噪比精选）
     if headlines:
         hl_list = []
         for h in headlines[:8]:
             reason_txt = h.get("reason", "")
             reason_div = (
-                f'<div class="muted xs" style="margin-top:2px;">💡 为什么值得看：{html.escape(reason_txt)}</div>'
+                f'<div class="muted xs" style="margin-top:3px;">💡 为什么值得看：{html.escape(reason_txt)}</div>'
                 if reason_txt
                 else ""
             )
             hl_list.append(
-                f'<li style="margin-bottom:8px;"><span class="src-tag">{html.escape(h["source"])}</span> '
+                f'<li class="hl-item"><span class="src-tag">{html.escape(h["source"])}</span> '
                 f'<a href="{html.escape(h["link"])}" target="_blank" rel="noopener noreferrer"><strong>{html.escape(h["title"])}</strong></a>'
                 f'<span class="muted xs"> {html.escape(h["pub_date"])}</span>{reason_div}</li>'
             )
         hl_items = "".join(hl_list)
     else:
-        hl_items = '<li class="muted">今日暂无达到高重要性阈值的宏观大事件（宁缺毋滥，不塞噪音）。</li>'
+        hl_items = '<li class="muted">今日暂无达到高重要性阈值的宏观大事件（宁缺毋滥）。</li>'
 
+    detail_map = {
+        r["code"]: {
+            "name": r["name"],
+            "code": r["code"],
+            "role": r["role"],
+            "score": r["score"],
+            "stance": r["stance"],
+            "target_weight": r["target_weight"],
+            "plain_logic": r["plain_logic"],
+            "support_20": r["support_20"],
+            "resistance_20": r["resistance_20"],
+            "ma5": r["ma5"],
+            "ma20": r["ma20"],
+            "signals": r["signals"],
+            "risks": r["risks"],
+            "news": by_code.get(r["code"], []),
+        }
+        for r in results
+    }
+    detail_json = json.dumps(detail_map, ensure_ascii=False)
     lessons_json = json.dumps(MACRO_LESSONS, ensure_ascii=False)
     risk_temp = macro.get("risk_temp", 50)
     rebalance_th = macro.get("rebalance_threshold", 10)
@@ -258,112 +298,229 @@ def _render_html(
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>全球宏观对冲 ETF 每日决策与成长看板 - {report_date}</title>
+<title>全球宏观对冲 ETF 决策与成长看板 - {report_date}</title>
 <style>
   :root {{
-    --bg: #f8fafc; --card: #ffffff; --sub: #f1f5f9; --text: #0f172a; --muted: #64748b;
-    --border: #e2e8f0; --accent: #2563eb; --close: #2563eb; --ma: #f59e0b; --up: #dc2626; --down: #16a34a;
+    --bg: #070b14; --card: rgba(17, 25, 43, 0.78); --card-solid: #11192b; --sub: rgba(30, 41, 59, 0.65);
+    --text: #f1f5f9; --muted: #94a3b8; --border: rgba(148, 163, 184, 0.16);
+    --accent: #38bdf8; --accent2: #818cf8; --close: #38bdf8; --ma: #fbbf24;
+    --up: #fb7185; --down: #34d399; --glow: rgba(56, 189, 248, 0.22);
   }}
-  body.dark {{
-    --bg: #0f172a; --card: #1e293b; --sub: #334155; --text: #f8fafc; --muted: #94a3b8;
-    --border: #334155; --accent: #60a5fa; --close: #60a5fa; --ma: #fbbf24; --up: #f87171; --down: #4ade80;
+  body.light {{
+    --bg: #f1f5f9; --card: rgba(255, 255, 255, 0.88); --card-solid: #ffffff; --sub: rgba(241, 245, 249, 0.9);
+    --text: #0f172a; --muted: #64748b; --border: rgba(15, 23, 42, 0.1);
+    --accent: #2563eb; --accent2: #7c3aed; --close: #2563eb; --ma: #d97706;
+    --up: #dc2626; --down: #16a34a; --glow: rgba(37, 99, 235, 0.16);
   }}
   * {{ box-sizing: border-box; }}
-  body {{ font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; transition: background .2s, color .2s; }}
-  .wrap {{ max-width: 1180px; margin: 0 auto; }}
-  .topbar {{ display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }}
-  .topbar h1 {{ margin: 0; font-size: 22px; }}
+  body {{
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+    background: var(--bg); color: var(--text); margin: 0; padding: 20px 20px 96px;
+    transition: background .3s ease, color .3s ease; overflow-x: hidden;
+  }}
+  /* 动态极光微光背景 */
+  .aura {{
+    position: fixed; inset: 0; pointer-events: none; z-index: -1; overflow: hidden;
+  }}
+  .aura::before, .aura::after {{
+    content: ""; position: absolute; width: 520px; height: 520px; border-radius: 50%;
+    filter: blur(110px); opacity: 0.22; animation: floatAura 14s ease-in-out infinite alternate;
+  }}
+  .aura::before {{ background: #3b82f6; top: -120px; left: -80px; }}
+  .aura::after {{ background: #8b5cf6; bottom: -140px; right: -80px; animation-delay: -7s; }}
+  body.light .aura::before, body.light .aura::after {{ opacity: 0.12; }}
+  @keyframes floatAura {{
+    0% {{ transform: translate(0, 0) scale(1); }}
+    100% {{ transform: translate(60px, 40px) scale(1.15); }}
+  }}
+  .wrap {{ max-width: 1200px; margin: 0 auto; }}
+  .topbar {{
+    position: sticky; top: 12px; z-index: 30;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 14px 18px; margin-bottom: 18px; border-radius: 16px;
+    background: var(--card); border: 1px solid var(--border);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 8px 30px rgba(0,0,0,.18);
+  }}
+  .topbar h1 {{
+    margin: 0; font-size: 20px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }}
   .muted {{ color: var(--muted); }}
   .xs {{ font-size: 12px; }}
   .actions {{ display: flex; flex-wrap: wrap; gap: 8px; }}
-  .btn {{ border: 1px solid var(--border); background: var(--card); color: var(--text); padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 13px; }}
-  .btn.primary {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
-  .btn:hover {{ opacity: .88; }}
-  .panel {{ background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 16px; box-shadow: 0 2px 10px rgba(15,23,42,.05); }}
-  .macro-grid {{ display: grid; grid-template-columns: 1.2fr 1.8fr; gap: 16px; align-items: center; }}
+  .btn {{
+    border: 1px solid var(--border); background: var(--sub); color: var(--text);
+    padding: 7px 13px; border-radius: 10px; cursor: pointer; font-size: 12.5px; font-weight: 500;
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }}
+  .btn:hover {{ transform: translateY(-1px); border-color: var(--accent); box-shadow: 0 4px 14px var(--glow); }}
+  .btn.primary {{ background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: none; }}
+  .mini-btn {{
+    border: 1px solid var(--border); background: var(--sub); color: var(--accent);
+    padding: 3px 8px; border-radius: 7px; cursor: pointer; font-size: 11px; font-weight: 600;
+    transition: all .18s ease;
+  }}
+  .mini-btn:hover {{ background: var(--accent); color: #fff; }}
+  .panel {{
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px 20px;
+    margin-bottom: 18px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 8px 28px rgba(0,0,0,.14);
+  }}
+  .macro-grid {{ display: grid; grid-template-columns: 1.15fr 1.85fr; gap: 20px; align-items: center; }}
   @media (max-width: 820px) {{ .macro-grid {{ grid-template-columns: 1fr; }} }}
-  .temp-track {{ height: 12px; border-radius: 999px; background: linear-gradient(90deg, #0ea5e9 0%, #eab308 50%, #ef4444 100%); position: relative; margin: 10px 0 6px; }}
-  .temp-pin {{ position: absolute; top: -4px; width: 20px; height: 20px; border-radius: 50%; background: var(--card); border: 3px solid var(--text); transform: translateX(-50%); }}
+  .temp-track {{ height: 12px; border-radius: 999px; background: linear-gradient(90deg, #0ea5e9 0%, #eab308 50%, #f43f5e 100%); position: relative; margin: 12px 0 6px; }}
+  .temp-pin {{
+    position: absolute; top: -5px; width: 22px; height: 22px; border-radius: 50%;
+    background: #fff; border: 3px solid var(--accent); transform: translateX(-50%);
+    box-shadow: 0 0 14px var(--accent); transition: left 1.1s cubic-bezier(.22,1,.36,1);
+  }}
   .temp-labels {{ display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }}
-  .alloc-bar {{ display: flex; height: 34px; border-radius: 10px; overflow: hidden; margin: 10px 0; background: var(--sub); }}
-  .bar-seg {{ display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; padding: 0 4px; }}
+  .alloc-bar {{ display: flex; height: 36px; border-radius: 11px; overflow: hidden; margin: 10px 0; background: var(--sub); }}
+  .bar-seg {{
+    display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; padding: 0 4px;
+    transition: width 1s cubic-bezier(.22,1,.36,1), filter .2s;
+  }}
+  .bar-seg:hover {{ filter: brightness(1.16); }}
   .alloc-legend {{ display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; }}
   .leg-item i {{ display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
-  th, td {{ padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: left; }}
-  th {{ color: var(--muted); font-weight: 600; }}
-  .sim-input {{ width: 58px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); text-align: right; }}
-  .diff-alert {{ color: #dc2626; font-weight: 700; }}
-  .diff-ok {{ color: #16a34a; }}
-  .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 16px; margin-bottom: 16px; }}
+  .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(490px, 1fr)); gap: 18px; margin-bottom: 18px; }}
   @media (max-width: 560px) {{ .grid {{ grid-template-columns: 1fr; }} }}
-  .card {{ background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; box-shadow: 0 2px 10px rgba(15,23,42,.05); }}
+  .card {{
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 6px 24px rgba(0,0,0,.14);
+    transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
+  }}
+  .card:hover {{ transform: translateY(-4px); border-color: var(--accent); box-shadow: 0 14px 36px var(--glow); }}
+  .fade-up {{ opacity: 0; transform: translateY(18px); animation: fadeUp .55s cubic-bezier(.22,1,.36,1) forwards; animation-delay: var(--delay, 0ms); }}
+  @keyframes fadeUp {{ to {{ opacity: 1; transform: translateY(0); }} }}
   .card-head {{ display: flex; justify-content: space-between; align-items: start; gap: 10px; margin-bottom: 10px; }}
   .card-head h3 {{ margin: 0; font-size: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }}
-  .head-right {{ display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }}
+  .head-right {{ display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }}
   .role-tag {{ font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--sub); color: var(--muted); font-weight: 500; }}
-  .qdii-tag {{ font-size: 11px; padding: 2px 7px; border-radius: 6px; background: #fef3c7; color: #92400e; font-weight: 600; }}
+  .qdii-tag {{ font-size: 11px; padding: 2px 7px; border-radius: 6px; background: rgba(245,158,11,.2); color: #fbbf24; font-weight: 600; }}
+  body.light .qdii-tag {{ color: #92400e; }}
   .note {{ margin: 4px 0 0; color: var(--muted); font-size: 12px; }}
   .badge {{ padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }}
-  .strong {{ background: #dcfce7; color: #166534; }}
-  .neutral {{ background: #fef3c7; color: #92400e; }}
-  .weak {{ background: #fee2e2; color: #991b1b; }}
-  .weight-pill {{ font-size: 12px; font-weight: 700; color: var(--accent); }}
-  .plain-box {{ background: var(--sub); border-left: 3px solid var(--accent); border-radius: 6px; padding: 9px 11px; font-size: 13px; line-height: 1.5; margin-bottom: 12px; }}
+  .strong {{ background: rgba(16,185,129,.2); color: #34d399; }}
+  .neutral {{ background: rgba(245,158,11,.2); color: #fbbf24; }}
+  .weak {{ background: rgba(244,63,94,.2); color: #fb7185; }}
+  body.light .strong {{ color: #166534; }}
+  body.light .neutral {{ color: #92400e; }}
+  body.light .weak {{ color: #991b1b; }}
+  .weight-pill {{ font-size: 12.5px; font-weight: 700; color: var(--accent); }}
+  .plain-box {{ background: var(--sub); border-left: 3px solid var(--accent); border-radius: 8px; padding: 9px 12px; font-size: 13px; line-height: 1.55; margin-bottom: 12px; }}
   .metrics {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }}
-  .metrics div {{ background: var(--sub); border-radius: 8px; padding: 7px 10px; }}
+  .metrics div {{ background: var(--sub); border-radius: 9px; padding: 8px 10px; }}
   .metrics span {{ display: block; font-size: 11px; color: var(--muted); }}
-  .metrics strong {{ font-size: 13px; }}
+  .metrics strong {{ font-size: 13.5px; }}
   .up {{ color: var(--up); }}
   .down {{ color: var(--down); }}
-  .chart-box {{ background: var(--sub); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }}
+  .chart-box {{ background: var(--sub); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; position: relative; }}
   .chart-legend {{ display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; }}
   .dot {{ display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 4px 0 8px; }}
   .close-dot {{ background: var(--close); }}
   .ma-dot {{ background: var(--ma); }}
-  .trend-svg {{ width: 100%; height: 110px; display: block; }}
+  .svg-wrap {{ position: relative; }}
+  .trend-svg {{ width: 100%; height: 120px; display: block; cursor: crosshair; }}
   .grid-line {{ stroke: var(--border); stroke-dasharray: 3 3; stroke-width: 1; }}
-  .line-close {{ stroke: var(--close); stroke-width: 2; }}
-  .line-ma {{ stroke: var(--ma); stroke-width: 1.5; stroke-dasharray: 4 2; }}
-  .dot-end {{ fill: var(--close); }}
+  .line-close {{ stroke: var(--close); stroke-width: 2.2; }}
+  .line-ma {{ stroke: var(--ma); stroke-width: 1.5; stroke-dasharray: 4 3; }}
+  .draw-line {{ stroke-dasharray: 1200; stroke-dashoffset: 1200; animation: drawLine 1.4s ease forwards; }}
+  @keyframes drawLine {{ to {{ stroke-dashoffset: 0; }} }}
+  .crosshair {{ stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 3; opacity: .75; }}
+  .dot-end, .hover-dot {{ fill: var(--close); stroke: #fff; stroke-width: 1.5; }}
+  .pulse-dot {{ animation: pulse 2s infinite; }}
+  @keyframes pulse {{ 0%,100% {{ opacity: 1; }} 50% {{ opacity: .45; }} }}
   .axis-txt {{ fill: var(--muted); font-size: 10px; }}
+  .svg-tooltip {{
+    position: absolute; top: 6px; left: 8px; pointer-events: none; z-index: 10;
+    background: var(--card-solid); border: 1px solid var(--accent); border-radius: 8px;
+    padding: 5px 9px; font-size: 11.5px; line-height: 1.4;
+    box-shadow: 0 6px 18px rgba(0,0,0,.28); white-space: nowrap;
+  }}
   .lists {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 12.5px; margin-bottom: 10px; }}
   .lists h4, .news-block h4 {{ margin: 0 0 5px; font-size: 12.5px; }}
   .lists ul, .news-block ul, .hl-list {{ margin: 0; padding-left: 18px; line-height: 1.55; }}
   .news-block {{ border-top: 1px dashed var(--border); padding-top: 10px; font-size: 12.5px; }}
-  .src-tag {{ display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--sub); color: var(--accent); font-weight: 600; margin-right: 4px; }}
+  .hl-item {{ margin-bottom: 10px; }}
+  .src-tag {{ display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(56,189,248,.16); color: var(--accent); font-weight: 600; margin-right: 4px; }}
   a {{ color: var(--text); text-decoration: none; }}
   a:hover {{ color: var(--accent); text-decoration: underline; }}
-  .coach-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }}
-  @media (max-width: 820px) {{ .coach-grid {{ grid-template-columns: 1fr; }} }}
-  textarea {{ width: 100%; min-height: 62px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-family: inherit; font-size: 13px; margin: 4px 0 10px; resize: vertical; }}
-  .cheat-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-top: 10px; }}
+
+  /* 右下角悬浮控制栏 (Floating Dock) */
+  .floating-dock {{
+    position: fixed; right: 20px; bottom: 20px; z-index: 50;
+    display: flex; gap: 8px; padding: 8px 10px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--accent);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 10px 34px rgba(0,0,0,.35);
+  }}
+  .dock-btn {{
+    border: none; background: transparent; color: var(--text); padding: 7px 12px;
+    border-radius: 999px; cursor: pointer; font-size: 12.5px; font-weight: 600;
+    transition: background .2s, color .2s, transform .15s;
+  }}
+  .dock-btn:hover {{ background: var(--accent); color: #fff; transform: translateY(-2px); }}
+
+  /* 毛玻璃浮窗 Modal */
+  .modal-mask {{
+    position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center;
+    background: rgba(2, 6, 23, 0.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    padding: 18px; animation: fadeIn .2s ease;
+  }}
+  .modal-mask.open {{ display: flex; }}
+  @keyframes fadeIn {{ from {{ opacity: 0; }} to {{ opacity: 1; }} }}
+  .modal-box {{
+    width: 100%; max-width: 780px; max-height: 86vh; overflow-y: auto;
+    background: var(--card-solid); border: 1px solid var(--accent); border-radius: 18px;
+    padding: 22px 24px; box-shadow: 0 24px 60px rgba(0,0,0,.45);
+    animation: popIn .24s cubic-bezier(.22,1,.36,1);
+  }}
+  @keyframes popIn {{ from {{ opacity: 0; transform: scale(.94) translateY(12px); }} to {{ opacity: 1; transform: scale(1) translateY(0); }} }}
+  .modal-head {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }}
+  .modal-head h3 {{ margin: 0; font-size: 17px; }}
+  .close-x {{ border: none; background: var(--sub); color: var(--text); width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 16px; }}
+  .close-x:hover {{ background: var(--up); color: #fff; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
+  th, td {{ padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: left; }}
+  th {{ color: var(--muted); font-weight: 600; }}
+  .sim-input {{ width: 58px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); text-align: right; }}
+  .diff-alert {{ color: var(--up); font-weight: 700; }}
+  .diff-ok {{ color: var(--down); }}
+  textarea {{ width: 100%; min-height: 66px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); color: var(--text); font-family: inherit; font-size: 13px; margin: 4px 0 10px; resize: vertical; }}
+  .cheat-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 10px; }}
   .cheat-item {{ background: var(--sub); border-radius: 10px; padding: 12px; font-size: 12.5px; line-height: 1.5; }}
-  footer {{ margin-top: 20px; color: var(--muted); font-size: 12px; text-align: center; }}
+  footer {{ margin-top: 24px; color: var(--muted); font-size: 12px; text-align: center; }}
 </style>
 </head>
 <body>
+  <div class="aura"></div>
   <div class="wrap">
     <div class="topbar">
       <div>
-        <h1>全球宏观对冲 ETF 每日决策与成长看板（{report_date}）</h1>
-        <div class="muted xs">6大互相对冲资产 · 连续2日MA20防假突破 · 路透/财经新闻归因 · 小白成长教练</div>
+        <h1>全球宏观对冲 ETF 决策与成长看板 · {report_date}</h1>
+        <div class="muted xs">6大互相对冲资产 · 连续2日MA20防假突破 · 路透/彭博中文精选 · 悬浮交互版</div>
       </div>
       <div class="actions">
+        <button class="btn primary" onclick="openModal('simModal')">模拟仓位对比</button>
         <button class="btn" id="sortWeightBtn">按建议仓位排序</button>
         <button class="btn" id="sortScoreBtn">按趋势评分排序</button>
-        <button class="btn" id="themeBtn">深色/浅色切换</button>
+        <button class="btn" id="themeBtn">浅色/暗黑切换</button>
       </div>
     </div>
 
     <!-- 1. 宏观风险温度计 + 建议配置条 -->
-    <div class="panel macro-grid">
+    <div class="panel macro-grid fade-up">
       <div>
         <div class="xs muted">宏观风险偏好温度计（进攻均分 {macro.get('offense_avg', 50)} vs 防守/避险 {macro.get('defense_avg', 50)}）</div>
-        <h2 style="margin:6px 0 4px;font-size:19px;">{html.escape(str(macro.get('regime', '')))} · {risk_temp}°</h2>
-        <div class="temp-track"><div class="temp-pin" style="left:{risk_temp}%;"></div></div>
+        <h2 style="margin:6px 0 4px;font-size:20px;">{html.escape(str(macro.get('regime', '')))} · <span id="tempNum">0</span>°</h2>
+        <div class="temp-track"><div class="temp-pin" id="tempPin" style="left:0%;"></div></div>
         <div class="temp-labels"><span>0 极度防守避险</span><span>50 均衡震荡</span><span>100 积极进攻</span></div>
-        <p class="xs muted" style="margin:8px 0 0;line-height:1.5;">{html.escape(str(macro.get('summary', '')))}</p>
+        <p class="xs muted" style="margin:8px 0 0;line-height:1.55;">{html.escape(str(macro.get('summary', '')))}</p>
       </div>
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -375,87 +532,139 @@ def _render_html(
       </div>
     </div>
 
-    <!-- 2. 模拟仓位对比器 -->
-    <div class="panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-        <div>
-          <strong>模拟仓位对比器（小白零成本练纪律）</strong>
-          <span class="xs muted"> — 输入你当前的模拟/实际占比，自动提示是否达到 ≥{rebalance_th}% 调仓阈值</span>
-        </div>
-        <div class="xs muted">已输入合计：<strong id="simTotal">0%</strong></div>
+    <!-- 2. 6只ETF详情与走势卡片 -->
+    <div class="grid" id="cardGrid">{"".join(cards)}</div>
+
+    <!-- 3. 全球权威财经头条 -->
+    <div class="panel fade-up">
+      <h3 style="margin:0 0 12px;font-size:16px;">全球权威财经头条（Bloomberg / Reuters 中文精选 + 国内宏观）</h3>
+      <ul class="hl-list" style="font-size:13px;">{hl_items}</ul>
+    </div>
+
+    <footer>免责声明：本看板仅为客观市场数据、技术指标与公开财经新闻整理，用于量化学习与宏观复盘，不构成任何投资建议。</footer>
+  </div>
+
+  <!-- 右下角悬浮快捷栏 -->
+  <div class="floating-dock">
+    <button class="dock-btn" onclick="openModal('simModal')">⚖️ 模拟仓位</button>
+    <button class="dock-btn" onclick="openModal('lessonModal')">🎓 宏观课堂</button>
+    <button class="dock-btn" onclick="openModal('diaryModal')">📝 复盘日记</button>
+    <button class="dock-btn" onclick="window.scrollTo({{top:0,behavior:'smooth'}})">↑ 顶部</button>
+  </div>
+
+  <!-- 浮窗 1：模拟仓位对比器 -->
+  <div class="modal-mask" id="simModal" onclick="maskClose(event,'simModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>⚖️ 模拟仓位对比器（小白零成本练纪律）</h3>
+        <button class="close-x" onclick="closeModal('simModal')">×</button>
       </div>
+      <div class="xs muted" style="margin-bottom:10px;">输入你当前模拟/实际的各板块占比，自动提示是否达到 ≥{rebalance_th}% 调仓阈值。当前已输入合计：<strong id="simTotal">0%</strong></div>
       <div style="overflow-x:auto;">
         <table>
-          <thead>
-            <tr><th>标的与角色</th><th>日涨跌</th><th>20日动量</th><th>趋势分</th><th>建议仓位</th><th>你当前仓位</th><th>调仓提示</th></tr>
-          </thead>
+          <thead><tr><th>标的与角色</th><th>日涨跌</th><th>20日动量</th><th>评分</th><th>建议仓位</th><th>当前仓位</th><th>调仓提示</th></tr></thead>
           <tbody>{"".join(sim_rows)}</tbody>
         </table>
       </div>
     </div>
+  </div>
 
-    <!-- 3. 6只ETF详情与走势卡片 -->
-    <div class="grid" id="cardGrid">{"".join(cards)}</div>
-
-    <!-- 4. 全球权威财经头条（Reuters等） -->
-    <div class="panel">
-      <h3 style="margin:0 0 10px;font-size:16px;">全球权威财经快讯（含 Reuters 路透社 & 中文宏观头条）</h3>
-      <ul class="hl-list" style="font-size:13px;">{hl_items}</ul>
-    </div>
-
-    <!-- 5. 小白成长教练区：每日1分钟宏观小课堂 + 每日3问复盘日记 -->
-    <div class="coach-grid">
-      <div class="panel" style="margin-bottom:0;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <h3 style="margin:0;font-size:16px;">每日 1 分钟「宏观小课堂」</h3>
+  <!-- 浮窗 2：每日宏观小课堂 -->
+  <div class="modal-mask" id="lessonModal" onclick="maskClose(event,'lessonModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>🎓 每日 1 分钟「宏观小课堂」</h3>
+        <div style="display:flex;gap:8px;align-items:center;">
           <button class="btn" id="nextLessonBtn">下一课 →</button>
-        </div>
-        <h4 id="lessonTitle" style="margin:6px 0;color:var(--accent);"></h4>
-        <p id="lessonBody" style="font-size:13.5px;line-height:1.65;margin:0 0 12px;"></p>
-        <div style="border-top:1px dashed var(--border);padding-top:10px;">
-          <strong class="xs">小白宏观因果速查卡：</strong>
-          <div class="cheat-grid">
-            <div class="cheat-item"><strong>美联储降息/美元走弱</strong><br/>利好：黄金、纳指、国债</div>
-            <div class="cheat-item"><strong>国内强刺激/促消费</strong><br/>利好：消费 ETF、人工智能</div>
-            <div class="cheat-item"><strong>AI 算力突破/风险偏好上升</strong><br/>利好：纳指、人工智能</div>
-            <div class="cheat-item"><strong>经济偏弱/地缘冲突/股灾</strong><br/>利好：30年国债、黄金、红利低波</div>
-          </div>
+          <button class="close-x" onclick="closeModal('lessonModal')">×</button>
         </div>
       </div>
-
-      <div class="panel" style="margin-bottom:0;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <h3 style="margin:0;font-size:16px;">每日 3 问「复盘决策日记」（{report_date}）</h3>
-          <button class="btn primary" id="exportDiaryBtn">复制 Markdown 复盘</button>
+      <h4 id="lessonTitle" style="margin:6px 0 8px;color:var(--accent);font-size:16px;"></h4>
+      <p id="lessonBody" style="font-size:14px;line-height:1.7;margin:0 0 14px;"></p>
+      <div style="border-top:1px dashed var(--border);padding-top:12px;">
+        <strong class="xs">小白宏观因果速查卡：</strong>
+        <div class="cheat-grid">
+          <div class="cheat-item"><strong>美联储降息 / 美元走弱</strong><br/>利好：黄金、纳指、30年国债</div>
+          <div class="cheat-item"><strong>国内强刺激 / 促消费</strong><br/>利好：消费 ETF、科技50</div>
+          <div class="cheat-item"><strong>AI 算力突破 / 风险偏好上升</strong><br/>利好：纳指、科技50</div>
+          <div class="cheat-item"><strong>经济偏弱 / 地缘冲突 / 股灾</strong><br/>利好：30年国债、黄金、红利低波</div>
         </div>
-        <label class="xs muted">1. 今天最强/最弱的板块是谁？对应的路透/财经新闻逻辑是什么？</label>
-        <textarea id="q1" placeholder="例：今天黄金和纳指走强，因为路透报道美联储释放鸽派降息信号..."></textarea>
-        <label class="xs muted">2. 明天是否需要调仓？（遵循偏离≥{rebalance_th}%或周五再平衡纪律）</label>
-        <textarea id="q2" placeholder="例：偏离不到10%，明天管住手不动，继续观察消费是否连续2天站稳MA20。"></textarea>
-        <label class="xs muted">3. 如果我看错了，我的纠错/减仓信号是什么？</label>
-        <textarea id="q3" placeholder="例：若连续2天跌破20日均线，就按纪律把仓位切回红利低波或30年国债。"></textarea>
-        <div class="xs muted" id="saveStatus">输入后自动保存在本机浏览器中</div>
       </div>
     </div>
+  </div>
 
-    <footer>免责声明：本系统仅为客观市场数据、技术指标与公开财经新闻整理，用于量化学习与宏观复盘，不构成任何投资建议。</footer>
+  <!-- 浮窗 3：每日3问复盘日记 -->
+  <div class="modal-mask" id="diaryModal" onclick="maskClose(event,'diaryModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>📝 每日 3 问「复盘决策日记」（{report_date}）</h3>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn primary" id="exportDiaryBtn">复制 Markdown</button>
+          <button class="close-x" onclick="closeModal('diaryModal')">×</button>
+        </div>
+      </div>
+      <label class="xs muted">1. 今天最强/最弱的板块是谁？对应的路透/彭博新闻逻辑是什么？</label>
+      <textarea id="q1" placeholder="例：今天黄金走强，因为彭博报道中国央行11月增持黄金储备..."></textarea>
+      <label class="xs muted">2. 明天是否需要调仓？（遵循偏离≥{rebalance_th}%或周五再平衡纪律）</label>
+      <textarea id="q2" placeholder="例：偏离不到10%，明天管住手不动，等周五再平衡。"></textarea>
+      <label class="xs muted">3. 如果我看错了，我的纠错/减仓信号是什么？</label>
+      <textarea id="q3" placeholder="例：若连续2天跌破20日生命线，就按纪律切回30年国债或红利低波。"></textarea>
+      <div class="xs muted" id="saveStatus">输入后自动保存在本机浏览器中</div>
+    </div>
+  </div>
+
+  <!-- 浮窗 4：单只 ETF 深度解读浮窗 -->
+  <div class="modal-mask" id="detailModal" onclick="maskClose(event,'detailModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="detailTitle">ETF 深度解读</h3>
+        <button class="close-x" onclick="closeModal('detailModal')">×</button>
+      </div>
+      <div id="detailBody" style="font-size:13.5px;line-height:1.65;"></div>
+    </div>
   </div>
 
 <script>
   const REPORT_DATE = "{report_date}";
   const REBALANCE_TH = {rebalance_th};
+  const TARGET_TEMP = {risk_temp};
   const LESSONS = {lessons_json};
+  const DETAILS = {detail_json};
   let lessonIdx = {day_idx};
 
-  // 1. 主题切换
-  const themeBtn = document.getElementById('themeBtn');
-  if (localStorage.getItem('macro_etf_theme') === 'dark') document.body.classList.add('dark');
-  themeBtn.addEventListener('click', () => {{
-    document.body.classList.toggle('dark');
-    localStorage.setItem('macro_etf_theme', document.body.classList.contains('dark') ? 'dark' : 'light');
+  // 1. 浮窗开关控制
+  function openModal(id) {{ document.getElementById(id).classList.add('open'); }}
+  function closeModal(id) {{ document.getElementById(id).classList.remove('open'); }}
+  function maskClose(e, id) {{ if (e.target.id === id) closeModal(id); }}
+  document.addEventListener('keydown', e => {{
+    if (e.key === 'Escape') document.querySelectorAll('.modal-mask.open').forEach(m => m.classList.remove('open'));
   }});
 
-  // 2. 卡片排序
+  // 2. 启动丝滑动画（温度计 + 配置条）
+  window.addEventListener('DOMContentLoaded', () => {{
+    setTimeout(() => {{
+      document.getElementById('tempPin').style.left = TARGET_TEMP + '%';
+      document.querySelectorAll('.bar-seg').forEach(seg => {{ seg.style.width = seg.dataset.w + '%'; }});
+    }}, 120);
+    let cur = 0;
+    const tempEl = document.getElementById('tempNum');
+    const step = Math.max(1, Math.ceil(TARGET_TEMP / 24));
+    const timer = setInterval(() => {{
+      cur = Math.min(TARGET_TEMP, cur + step);
+      tempEl.textContent = cur;
+      if (cur >= TARGET_TEMP) clearInterval(timer);
+    }}, 28);
+  }});
+
+  // 3. 主题切换（默认炫酷暗黑，支持切浅色）
+  const themeBtn = document.getElementById('themeBtn');
+  if (localStorage.getItem('macro_etf_theme_v2') === 'light') document.body.classList.add('light');
+  themeBtn.addEventListener('click', () => {{
+    document.body.classList.toggle('light');
+    localStorage.setItem('macro_etf_theme_v2', document.body.classList.contains('light') ? 'light' : 'dark');
+  }});
+
+  // 4. 卡片排序
   const grid = document.getElementById('cardGrid');
   function sortCards(key) {{
     const items = Array.from(grid.children);
@@ -465,18 +674,63 @@ def _render_html(
   document.getElementById('sortWeightBtn').addEventListener('click', () => sortCards('weight'));
   document.getElementById('sortScoreBtn').addEventListener('click', () => sortCards('score'));
 
-  // 3. 模拟仓位对比器
+  // 5. SVG 走势图鼠标悬浮追踪浮窗
+  document.querySelectorAll('.chart-box').forEach(box => {{
+    const pts = JSON.parse(box.dataset.chart || '[]');
+    const svg = box.querySelector('svg');
+    const cross = box.querySelector('.crosshair');
+    const hdot = box.querySelector('.hover-dot');
+    const tip = box.querySelector('.svg-tooltip');
+    if (!pts.length || !svg) return;
+    svg.addEventListener('mousemove', e => {{
+      const rect = svg.getBoundingClientRect();
+      const relX = ((e.clientX - rect.left) / rect.width) * 440;
+      let best = pts[0], bestDist = 9999;
+      for (const p of pts) {{
+        const d = Math.abs(p.x - relX);
+        if (d < bestDist) {{ bestDist = d; best = p; }}
+      }}
+      cross.setAttribute('x1', best.x); cross.setAttribute('x2', best.x); cross.style.display = 'block';
+      hdot.setAttribute('cx', best.x); hdot.setAttribute('cy', best.y); hdot.style.display = 'block';
+      tip.innerHTML = `<strong>${{best.d}}</strong><br/>收盘: ${{best.c}} · MA20: ${{best.m}}`;
+      tip.style.display = 'block';
+    }});
+    svg.addEventListener('mouseleave', () => {{
+      cross.style.display = 'none'; hdot.style.display = 'none'; tip.style.display = 'none';
+    }});
+  }});
+
+  // 6. 单只 ETF 深度详情浮窗
+  document.querySelectorAll('.detail-btn').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const d = DETAILS[btn.dataset.code];
+      if (!d) return;
+      document.getElementById('detailTitle').textContent = `${{d.name}}（${{d.code}} · ${{d.role}}）`;
+      const newsHtml = d.news.length
+        ? d.news.map(n => `<li><span class="src-tag">${{n.source}}</span> <a href="${{n.link}}" target="_blank">${{n.title}}</a></li>`).join('')
+        : '<li class="muted">今日暂无直接匹配新闻</li>';
+      document.getElementById('detailBody').innerHTML = `
+        <div class="plain-box"><strong>人话解读：</strong>${{d.plain_logic}}</div>
+        <p><strong>趋势结论：</strong>${{d.stance}}（${{d.score}}分） · <strong>建议仓位：</strong>${{d.target_weight}}%</p>
+        <p><strong>关键点位：</strong>MA5 = ${{d.ma5}} | MA20生命线 = ${{d.ma20}} | 近20日支撑/压力 = ${{d.support_20}} ~ ${{d.resistance_20}}</p>
+        <p><strong>积极信号：</strong>${{d.signals.join('；')}}</p>
+        <p><strong>风险提示：</strong>${{d.risks.join('；')}}</p>
+        <h4 style="margin:12px 0 6px;">关联权威财经新闻</h4>
+        <ul style="padding-left:18px;margin:0;">${{newsHtml}}</ul>
+      `;
+      openModal('detailModal');
+    }});
+  }});
+
+  // 7. 模拟仓位对比器
   const simInputs = Array.from(document.querySelectorAll('.sim-input'));
   const savedSim = JSON.parse(localStorage.getItem('macro_etf_sim_pos') || '{{}}');
   function updateSim() {{
-    let total = 0;
-    const toSave = {{}};
+    let total = 0; const toSave = {{}};
     simInputs.forEach(inp => {{
-      const code = inp.dataset.code;
-      const target = Number(inp.dataset.target);
+      const code = inp.dataset.code, target = Number(inp.dataset.target);
       const cur = Math.max(0, Math.min(100, Number(inp.value) || 0));
-      total += cur;
-      toSave[code] = cur;
+      total += cur; toSave[code] = cur;
       const diff = target - cur;
       const cell = document.getElementById('diff-' + code);
       if (Math.abs(diff) >= REBALANCE_TH) {{
@@ -496,7 +750,7 @@ def _render_html(
   }});
   updateSim();
 
-  // 4. 每日宏观小课堂
+  // 8. 宏观小课堂
   function renderLesson() {{
     const [t, b] = LESSONS[lessonIdx % LESSONS.length];
     document.getElementById('lessonTitle').textContent = t;
@@ -508,7 +762,7 @@ def _render_html(
   }});
   renderLesson();
 
-  // 5. 每日3问复盘日记
+  // 9. 复盘日记
   const diaryKey = 'macro_etf_diary_' + REPORT_DATE;
   const q1 = document.getElementById('q1'), q2 = document.getElementById('q2'), q3 = document.getElementById('q3');
   const savedDiary = JSON.parse(localStorage.getItem(diaryKey) || '{{}}');
