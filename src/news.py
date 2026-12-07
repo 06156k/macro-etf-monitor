@@ -135,11 +135,47 @@ def fetch_macro_news(
                 break
         by_code[code] = matched
 
+    final_headlines = headlines[:10]
+    # 仅对最终展示的英文国际媒体标题做自动中文翻译（速度快、保留原链接）
+    _translate_items_to_zh(final_headlines, timeout=timeout)
+    for items_list in by_code.values():
+        _translate_items_to_zh(items_list, timeout=timeout)
+
     return {
-        "headlines": headlines[:10],
+        "headlines": final_headlines,
         "by_code": by_code,
         "total_fetched": len(all_quality),
     }
+
+
+def _needs_translation(text: str) -> bool:
+    """若标题几乎不含中文字符，则判定为英文新闻需要翻译。"""
+    return not bool(re.search(r"[\u4e00-\u9fff]", text))
+
+
+def _translate_items_to_zh(items: List[Dict[str, str]], timeout: float = 5.0) -> None:
+    for item in items:
+        title = item.get("title", "")
+        if not title or not _needs_translation(title):
+            continue
+        zh = _translate_en_to_zh(title, timeout=timeout)
+        if zh:
+            item["orig_title"] = title
+            item["title"] = zh
+
+
+def _translate_en_to_zh(text: str, timeout: float = 5.0) -> str:
+    try:
+        resp = requests.get(
+            "https://translate.googleapis.com/translate_a/single",
+            params={"client": "gtx", "sl": "en", "tl": "zh-CN", "dt": "t", "q": text},
+            timeout=timeout,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        return "".join(seg[0] for seg in data[0] if seg and seg[0]).strip()
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _is_noise(text: str) -> bool:
