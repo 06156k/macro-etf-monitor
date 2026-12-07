@@ -1,12 +1,13 @@
-"""消费 ETF 每日决策监控一键入口。"""
+"""全球宏观对冲 ETF 每日决策与成长看板一键入口。"""
 
 from __future__ import annotations
 
 from pathlib import Path
 import yaml
 
-from src.analyzer import analyze_etf
+from src.analyzer import analyze_etf, compute_allocation
 from src.fetcher import fetch_etf_history
+from src.news import fetch_macro_news
 from src.report import generate_reports
 
 
@@ -15,13 +16,29 @@ def run(config_path: str | Path = "config.yaml") -> None:
     lookback = int(cfg.get("lookback_days", 120))
     cache_dir = cfg.get("cache_dir", "data")
     report_dir = cfg.get("report_dir", "reports")
+    rebalance_threshold = int(cfg.get("rebalance_threshold", 10))
 
     results = []
     for item in cfg["etfs"]:
         df = fetch_etf_history(item["code"], lookback_days=lookback, cache_dir=cache_dir)
-        results.append(analyze_etf(item["code"], item["name"], item.get("note", ""), df))
+        results.append(
+            analyze_etf(
+                item["code"],
+                item["name"],
+                item.get("note", ""),
+                df,
+                role=item.get("role", "核心资产"),
+                category=item.get("category", "offense"),
+                max_weight=int(item.get("max_weight", 35)),
+                qdii=bool(item.get("qdii", False)),
+            )
+        )
 
-    md_path, html_path = generate_reports(results, report_dir=report_dir)
+    macro = compute_allocation(results, rebalance_threshold=rebalance_threshold)
+    news_data = fetch_macro_news(cfg["etfs"])
+    md_path, html_path = generate_reports(results, macro=macro, news_data=news_data, report_dir=report_dir)
+    print(f"宏观风向: {macro['regime']} (温度计 {macro['risk_temp']}/100)")
+    print(f"已抓取财经新闻: {news_data['total_fetched']} 条")
     print(f"日报已生成:\n- Markdown: {md_path}\n- HTML: {html_path}")
 
 
