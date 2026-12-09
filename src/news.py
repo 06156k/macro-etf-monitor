@@ -228,7 +228,9 @@ def _fetch_rss(url: str, fallback_source: str, timeout: float = 6.0) -> List[Dic
 def _fetch_sina_channel(url: str, channel_name: str, timeout: float = 5.0) -> List[Dict[str, str]]:
     headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
     try:
-        resp = requests.get(url, headers=headers, timeout=timeout)
+        sess = requests.Session()
+        sess.trust_env = False
+        resp = sess.get(url, headers=headers, timeout=timeout)
         resp.raise_for_status()
         payload = resp.json()
     except Exception:  # noqa: BLE001
