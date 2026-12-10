@@ -380,7 +380,10 @@ def _build_plain_logic(
     qdii: bool,
 ) -> str:
     if confirmed_above_ma20:
-        trend_txt = f"已连续站稳20日生命线，近20日涨幅 {mom_20:+.1f}%，说明资金正在持续流入"
+        if mom_20 >= 0:
+            trend_txt = f"已连续站稳20日生命线，近20日上涨 {mom_20:+.1f}%，资金持续流入"
+        else:
+            trend_txt = f"已连续站稳20日生命线（近20日虽累计 {mom_20:+.1f}%，但近期已止跌企稳走强）"
     elif confirmed_below_ma20:
         trend_txt = f"连续运行在20日均线下方，近20日表现 {mom_20:+.1f}%，暂未形成安全上升趋势"
     else:

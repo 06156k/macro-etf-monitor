@@ -125,11 +125,11 @@ def fetch_macro_news(
     by_code: Dict[str, List[Dict[str, str]]] = {}
     for cfg in etf_configs:
         code = cfg["code"]
-        kws = [k.lower() for k in cfg.get("keywords", [])]
+        kws = cfg.get("keywords", [])
         matched = []
         for item in all_quality:
-            text = f"{item['title']} {item['reason']}".lower()
-            if any(kw in text for kw in kws):
+            text = f"{item['title']} {item.get('orig_title', '')} {item['reason']}"
+            if any(_keyword_match(kw, text) for kw in kws):
                 matched.append(item)
             if len(matched) >= max_per_etf:
                 break
@@ -183,13 +183,19 @@ def _is_noise(text: str) -> bool:
     return any(p in low for p in NOISE_PATTERNS)
 
 
+def _keyword_match(kw: str, text: str) -> bool:
+    """英文关键词按完整单词边界匹配（防止 'ai' 误匹配 said/gain），中文直接包含匹配。"""
+    if re.fullmatch(r"[A-Za-z0-9\s]+", kw):
+        return bool(re.search(rf"\b{re.escape(kw)}\b", text, flags=re.I))
+    return kw.lower() in text.lower()
+
+
 def _score_macro_importance(text: str) -> Tuple[int, str]:
-    low = text.lower()
     score = 0
     best_reason = ""
     best_w = 0
     for kw, w, reason in MACRO_WEIGHTS:
-        if kw in low:
+        if _keyword_match(kw, text):
             score += w
             if w > best_w:
                 best_w = w
@@ -212,9 +218,10 @@ def _fetch_rss(url: str, fallback_source: str, timeout: float = 6.0) -> List[Dic
         link = (node.findtext("link") or "").strip()
         pub_date = (node.findtext("pubDate") or "").strip()[:16]
         source_el = node.find("source")
-        source = (source_el.text.strip() if source_el is not None and source_el.text else fallback_source)
-        # 去掉 Google News 标题尾部重复的 " - Reuters"
-        clean_title = re.sub(r"\s+-\s+(Reuters|Bloomberg|Financial Times|FT)$", "", title, flags=re.I)
+        raw_source = (source_el.text.strip() if source_el is not None and source_el.text else fallback_source)
+        source = re.sub(r"\.com$", "", raw_source, flags=re.I)
+        # 去掉 Google News 标题尾部重复的 " - Reuters / Bloomberg.com / Financial Times"
+        clean_title = re.sub(r"\s+-\s+[^-]+$", "", title).strip() if " - " in title else title
         if clean_title and link:
             items.append({
                 "title": clean_title,

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 
-BAR_COLORS = ["#3b82f6", "#8b5cf6", "#f97316", "#14b8a6", "#eab308", "#10b981"]
+BAR_COLORS = ["#2563eb", "#7c3aed", "#ea580c", "#0f766e", "#b45309", "#059669"]
 
 MACRO_LESSONS = [
     ("第 1 课：为什么叫“全天候宏观对冲”？", "经济只有四种主要状态：增长向上/向下 × 通胀向上/向下。股票（科技/消费）吃增长，黄金吃通胀与避险，国债吃经济放缓与降息，红利低波吃震荡防守。池子里 6 只资产互为跷跷板，永远有资产在走趋势。"),
@@ -663,7 +663,10 @@ def _render_html(
     <div class="modal-box">
       <div class="modal-head">
         <h3>⚖️ 模拟仓位对比器（小白零成本练纪律）</h3>
-        <button class="close-x" onclick="closeModal('simModal')">×</button>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn" id="syncSimBtn">一键同步今日建议仓位</button>
+          <button class="close-x" onclick="closeModal('simModal')">×</button>
+        </div>
       </div>
       <div class="xs muted" style="margin-bottom:10px;">输入你当前模拟/实际的各板块占比，自动提示是否达到 ≥{rebalance_th}% 调仓阈值。当前已输入合计：<strong id="simTotal">0%</strong></div>
       <div style="overflow-x:auto;">
@@ -863,6 +866,13 @@ def _render_html(
     if (savedSim[inp.dataset.code] !== undefined) inp.value = savedSim[inp.dataset.code];
     inp.addEventListener('input', updateSim);
   }});
+  const syncSimBtn = document.getElementById('syncSimBtn');
+  if (syncSimBtn) {{
+    syncSimBtn.addEventListener('click', () => {{
+      simInputs.forEach(inp => {{ inp.value = inp.dataset.target; }});
+      updateSim();
+    }});
+  }}
   updateSim();
 
   // 8. 宏观小课堂
