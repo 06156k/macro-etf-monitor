@@ -114,7 +114,7 @@ def _build_svg_chart(code: str, recent30: List[Dict[str, Any]], width: int = 440
 
     vmin, vmax = min(valid_vals), max(valid_vals)
     span = (vmax - vmin) or 1.0
-    pad_x, pad_y = 12, 16
+    pad_x, pad_y = 12, 20
     plot_w = width - pad_x * 2
     plot_h = height - pad_y * 2
     n = len(recent30)
@@ -161,8 +161,8 @@ def _build_svg_chart(code: str, recent30: List[Dict[str, Any]], width: int = 440
           <line x1="0" y1="{pad_y}" x2="0" y2="{height - pad_y}" class="crosshair" style="display:none;" />
           <circle cx="{last_x}" cy="{last_y}" r="4.5" class="dot-end pulse-dot" />
           <circle cx="0" cy="0" r="4.5" class="hover-dot" style="display:none;" />
-          <text x="{width - pad_x}" y="{pad_y - 4}" text-anchor="end" class="axis-txt">高 {vmax:.3f}</text>
-          <text x="{width - pad_x}" y="{height - 2}" text-anchor="end" class="axis-txt">低 {vmin:.3f}</text>
+          <text x="{width - pad_x}" y="13" text-anchor="end" class="axis-txt">高 {vmax:.3f}</text>
+          <text x="{width - pad_x}" y="{height - 4}" text-anchor="end" class="axis-txt">低 {vmin:.3f}</text>
         </svg>
         <div class="svg-tooltip" style="display:none;"></div>
       </div>
@@ -185,7 +185,7 @@ def _render_html(
         color = BAR_COLORS[i % len(BAR_COLORS)]
         w = r["target_weight"]
         if w > 0:
-            label = f"{r['name']} {w}%" if w >= 12 else f"{w}%"
+            label = f"{r['name']} {w}%" if w >= 18 else (f"{w}%" if w >= 8 else "")
             bar_segments.append(
                 f'<div class="bar-seg" data-w="{w}" style="width:0%;background:{color};" '
                 f'title="{html.escape(r["name"])}({r["code"]}): 建议 {w}%">{html.escape(label)}</div>'
@@ -252,7 +252,7 @@ def _render_html(
             <div><span>20日动量</span><strong>{r['mom_20']:+.1f}%</strong></div>
             <div><span>RSI(6) / 量比</span><strong>{r['rsi6']} / {r['vol_ratio']}</strong></div>
             <div><span>年化波动率</span><strong>{r['volatility_20']}%</strong></div>
-            <div><span>20日区间</span><strong>{r['support_20']} ~ {r['resistance_20']}</strong></div>
+            <div><span>20日区间</span><strong class="range-val">{r['support_20']:.2f}~{r['resistance_20']:.2f}</strong></div>
           </div>
           {svg_chart}
           <div class="lists">
@@ -290,7 +290,7 @@ def _render_html(
                 w = h["weights"].get(r["code"], 0)
                 if w > 0:
                     c = BAR_COLORS[i % len(BAR_COLORS)]
-                    lbl = f"{w}%" if w >= 9 else ""
+                    lbl = f"{w}%" if w >= 10 else ""
                     segs.append(
                         f'<div class="hist-seg" style="width:{w}%;background:{c};" '
                         f'title="{h["date"]} {html.escape(r["name"])}: {w}%">{lbl}</div>'
@@ -337,8 +337,8 @@ def _render_html(
       <div class="trend-grid">
         <div class="hist-chart">{"".join(hist_rows)}</div>
         <div style="overflow-x:auto;">
-          <table>
-            <thead><tr><th>标的</th><th>今日建议</th><th>较昨日({prev_day['date'][5:]})</th><th>较5日前({prev_5d['date'][5:]})</th></tr></thead>
+          <table class="delta-table">
+            <thead><tr><th>标的</th><th>今日</th><th>较昨日</th><th>较5日前</th></tr></thead>
             <tbody>{"".join(delta_rows)}</tbody>
           </table>
         </div>
@@ -446,6 +446,7 @@ def _render_html(
     box-shadow: 0 8px 28px rgba(0,0,0,.14);
   }}
   .macro-grid {{ display: grid; grid-template-columns: 1.15fr 1.85fr; gap: 20px; align-items: center; }}
+  .macro-grid > div, .trend-grid > div, .card-head > div, .lists > div, .metrics div {{ min-width: 0; }}
   @media (max-width: 820px) {{ .macro-grid {{ grid-template-columns: 1fr; }} }}
   .temp-track {{ height: 12px; border-radius: 999px; background: linear-gradient(90deg, #0ea5e9 0%, #eab308 50%, #f43f5e 100%); position: relative; margin: 12px 0 6px; }}
   .temp-pin {{
@@ -463,19 +464,20 @@ def _render_html(
   .bar-seg:hover {{ filter: brightness(1.16); }}
   .alloc-legend {{ display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; }}
   .leg-item i {{ display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }}
-  .trend-grid {{ display: grid; grid-template-columns: 1.45fr 1fr; gap: 20px; align-items: center; }}
-  @media (max-width: 860px) {{ .trend-grid {{ grid-template-columns: 1fr; }} }}
+  .trend-grid {{ display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: center; }}
+  @media (max-width: 900px) {{ .trend-grid {{ grid-template-columns: 1fr; }} }}
+  .delta-table th, .delta-table td {{ white-space: nowrap; padding: 8px 6px; font-size: 12.5px; }}
   .hist-chart {{ display: flex; flex-direction: column; gap: 7px; }}
   .hist-row {{ display: flex; align-items: center; gap: 8px; font-size: 12px; }}
-  .hist-date {{ width: 44px; color: var(--muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }}
-  .hist-temp {{ width: 34px; color: var(--muted); flex-shrink: 0; text-align: right; font-size: 11px; }}
-  .hist-bar {{ flex: 1; display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: var(--sub); }}
-  .hist-seg {{ display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 600; transition: filter .18s; }}
+  .hist-date {{ width: 46px; color: var(--muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }}
+  .hist-temp {{ width: 36px; color: var(--muted); flex-shrink: 0; text-align: right; font-size: 11px; }}
+  .hist-bar {{ flex: 1; min-width: 0; display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: var(--sub); }}
+  .hist-seg {{ display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 600; overflow: hidden; white-space: nowrap; transition: filter .18s; }}
   .hist-seg:hover {{ filter: brightness(1.18); }}
-  .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(490px, 1fr)); gap: 18px; margin-bottom: 18px; }}
+  .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 18px; margin-bottom: 18px; }}
   @media (max-width: 560px) {{ .grid {{ grid-template-columns: 1fr; }} }}
   .card {{
-    background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; min-width: 0;
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
     box-shadow: 0 6px 24px rgba(0,0,0,.14);
     transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
@@ -500,9 +502,11 @@ def _render_html(
   .weight-pill {{ font-size: 12.5px; font-weight: 700; color: var(--accent); }}
   .plain-box {{ background: var(--sub); border-left: 3px solid var(--accent); border-radius: 8px; padding: 9px 12px; font-size: 13px; line-height: 1.55; margin-bottom: 12px; }}
   .metrics {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }}
+  @media (max-width: 480px) {{ .metrics {{ grid-template-columns: repeat(2, 1fr); }} }}
   .metrics div {{ background: var(--sub); border-radius: 9px; padding: 8px 10px; }}
   .metrics span {{ display: block; font-size: 11px; color: var(--muted); }}
-  .metrics strong {{ font-size: 13.5px; }}
+  .metrics strong {{ font-size: 13px; overflow-wrap: anywhere; }}
+  .range-val {{ font-size: 12px !important; white-space: nowrap; }}
   .up {{ color: var(--up); }}
   .down {{ color: var(--down); }}
   .chart-box {{ background: var(--sub); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; position: relative; }}
