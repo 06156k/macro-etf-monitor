@@ -185,7 +185,7 @@ def _render_html(
         color = BAR_COLORS[i % len(BAR_COLORS)]
         w = r["target_weight"]
         if w > 0:
-            label = f"{r['name']} {w}%" if w >= 18 else (f"{w}%" if w >= 8 else "")
+            label = f"{r['name']} {w}%" if w >= 18 else (f"{w}%" if w >= 5 else f"{w}")
             bar_segments.append(
                 f'<div class="bar-seg" data-w="{w}" style="width:0%;background:{color};" '
                 f'title="{html.escape(r["name"])}({r["code"]}): 建议 {w}%">{html.escape(label)}</div>'
@@ -290,7 +290,7 @@ def _render_html(
                 w = h["weights"].get(r["code"], 0)
                 if w > 0:
                     c = BAR_COLORS[i % len(BAR_COLORS)]
-                    lbl = f"{w}%" if w >= 10 else ""
+                    lbl = f"{w}%" if w >= 5 else f"{w}"
                     segs.append(
                         f'<div class="hist-seg" style="width:{w}%;background:{c};" '
                         f'title="{h["date"]} {html.escape(r["name"])}: {w}%">{lbl}</div>'
@@ -324,6 +324,13 @@ def _render_html(
                 f'</tr>'
             )
 
+        # 完整 10 日数字明细表（可一键展开查看全部精确数值）
+        full_hdr = "<th>日期</th><th>温度</th>" + "".join(f"<th>{html.escape(r['name'])}</th>" for r in results)
+        full_rows = []
+        for h in alloc_history:
+            cells = "".join(f"<td>{h['weights'].get(r['code'], 0)}%</td>" for r in results)
+            full_rows.append(f"<tr><td>{h['date'][5:]}</td><td>{h['risk_temp']}°</td>{cells}</tr>")
+
         trend_panel_html = f"""
     <!-- 1.5 近 10 日建议配置比例对比趋势 -->
     <div class="panel fade-up" style="--delay:80ms;">
@@ -332,7 +339,10 @@ def _render_html(
           <strong style="font-size:16px;">📊 近 {len(alloc_history)} 个交易日建议配置比例演变趋势</strong>
           <span class="xs muted"> — 直观观察资金风向如何从弱势板块流向强势板块</span>
         </div>
-        <div class="alloc-legend">{"".join(legend_items)}</div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div class="alloc-legend">{"".join(legend_items)}</div>
+          <button class="mini-btn" id="toggleHistTableBtn">展开10日数字表</button>
+        </div>
       </div>
       <div class="trend-grid">
         <div class="hist-chart">{"".join(hist_rows)}</div>
@@ -342,6 +352,12 @@ def _render_html(
             <tbody>{"".join(delta_rows)}</tbody>
           </table>
         </div>
+      </div>
+      <div id="fullHistTableWrap" style="display:none;margin-top:14px;overflow-x:auto;border-top:1px dashed var(--border);padding-top:12px;">
+        <table class="delta-table">
+          <thead><tr>{full_hdr}</tr></thead>
+          <tbody>{"".join(full_rows)}</tbody>
+        </table>
       </div>
     </div>"""
 
@@ -472,7 +488,7 @@ def _render_html(
   .hist-date {{ width: 46px; color: var(--muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }}
   .hist-temp {{ width: 36px; color: var(--muted); flex-shrink: 0; text-align: right; font-size: 11px; }}
   .hist-bar {{ flex: 1; min-width: 0; display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: var(--sub); }}
-  .hist-seg {{ display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 600; overflow: hidden; white-space: nowrap; transition: filter .18s; }}
+  .hist-seg {{ display: flex; align-items: center; justify-content: center; color: #fff; font-size: 10.5px; font-weight: 700; letter-spacing: -0.3px; overflow: hidden; white-space: nowrap; transition: filter .18s; }}
   .hist-seg:hover {{ filter: brightness(1.18); }}
   .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 18px; margin-bottom: 18px; }}
   @media (max-width: 560px) {{ .grid {{ grid-template-columns: 1fr; }} }}
@@ -754,7 +770,7 @@ def _render_html(
     localStorage.setItem('macro_etf_theme_v2', document.body.classList.contains('light') ? 'light' : 'dark');
   }});
 
-  // 4. 卡片排序
+  // 4. 卡片排序 + 10日数字表切换
   const grid = document.getElementById('cardGrid');
   function sortCards(key) {{
     const items = Array.from(grid.children);
@@ -763,6 +779,15 @@ def _render_html(
   }}
   document.getElementById('sortWeightBtn').addEventListener('click', () => sortCards('weight'));
   document.getElementById('sortScoreBtn').addEventListener('click', () => sortCards('score'));
+  const toggleHistBtn = document.getElementById('toggleHistTableBtn');
+  const fullHistWrap = document.getElementById('fullHistTableWrap');
+  if (toggleHistBtn && fullHistWrap) {{
+    toggleHistBtn.addEventListener('click', () => {{
+      const open = fullHistWrap.style.display === 'none';
+      fullHistWrap.style.display = open ? 'block' : 'none';
+      toggleHistBtn.textContent = open ? '收起10日数字表' : '展开10日数字表';
+    }});
+  }}
 
   // 5. SVG 走势图鼠标悬浮追踪浮窗
   document.querySelectorAll('.chart-box').forEach(box => {{
