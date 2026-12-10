@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import yaml
 
-from src.analyzer import analyze_etf, compute_allocation
+from src.analyzer import analyze_etf, compute_allocation, compute_allocation_history
 from src.fetcher import fetch_etf_history
 from src.news import fetch_macro_news
 from src.report import generate_reports
@@ -19,8 +19,10 @@ def run(config_path: str | Path = "config.yaml") -> None:
     rebalance_threshold = int(cfg.get("rebalance_threshold", 10))
 
     results = []
+    dfs_by_code = {}
     for item in cfg["etfs"]:
         df = fetch_etf_history(item["code"], lookback_days=lookback, cache_dir=cache_dir)
+        dfs_by_code[item["code"]] = df
         results.append(
             analyze_etf(
                 item["code"],
@@ -35,8 +37,13 @@ def run(config_path: str | Path = "config.yaml") -> None:
         )
 
     macro = compute_allocation(results, rebalance_threshold=rebalance_threshold)
+    alloc_history = compute_allocation_history(
+        cfg["etfs"], dfs_by_code, days=10, rebalance_threshold=rebalance_threshold
+    )
     news_data = fetch_macro_news(cfg["etfs"])
-    md_path, html_path = generate_reports(results, macro=macro, news_data=news_data, report_dir=report_dir)
+    md_path, html_path = generate_reports(
+        results, macro=macro, news_data=news_data, alloc_history=alloc_history, report_dir=report_dir
+    )
     print(f"宏观风向: {macro['regime']} (温度计 {macro['risk_temp']}/100)")
     print(f"已抓取财经新闻: {news_data['total_fetched']} 条")
     print(f"日报已生成:\n- Markdown: {md_path}\n- HTML: {html_path}")

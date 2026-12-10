@@ -256,6 +256,54 @@ def compute_allocation(results: List[Dict[str, Any]], rebalance_threshold: int =
     }
 
 
+def compute_allocation_history(
+    etf_configs: List[Dict[str, Any]],
+    dfs_by_code: Dict[str, pd.DataFrame],
+    days: int = 10,
+    rebalance_threshold: int = 10,
+) -> List[Dict[str, Any]]:
+    """基于已拉取的历史日线，回算最近 N 个交易日每一天的建议配置比例与风险温度趋势。"""
+    # 取所有 ETF 共有的最近 N 个交易日
+    date_sets = [set(df["date"].astype(str)) for df in dfs_by_code.values() if not df.empty]
+    if not date_sets:
+        return []
+    common_dates = sorted(set.intersection(*date_sets))
+    target_dates = common_dates[-days:]
+
+    history: List[Dict[str, Any]] = []
+    for d in target_dates:
+        day_results = []
+        valid = True
+        for item in etf_configs:
+            code = item["code"]
+            sub = dfs_by_code[code][dfs_by_code[code]["date"] <= d]
+            if len(sub) < 20:
+                valid = False
+                break
+            day_results.append(
+                analyze_etf(
+                    code,
+                    item["name"],
+                    item.get("note", ""),
+                    sub,
+                    role=item.get("role", "核心资产"),
+                    category=item.get("category", "offense"),
+                    max_weight=int(item.get("max_weight", 35)),
+                    qdii=bool(item.get("qdii", False)),
+                )
+            )
+        if not valid or not day_results:
+            continue
+        macro = compute_allocation(day_results, rebalance_threshold=rebalance_threshold)
+        history.append({
+            "date": d,
+            "risk_temp": macro["risk_temp"],
+            "regime": macro["regime"],
+            "weights": {r["code"]: r["target_weight"] for r in day_results},
+        })
+    return history
+
+
 def _normalize_with_caps(raw: Dict[str, float], caps: Dict[str, float]) -> Dict[str, float]:
     weights = {k: 0.0 for k in raw}
     remaining = 100.0

@@ -31,6 +31,7 @@ def generate_reports(
     results: List[Dict[str, Any]],
     macro: Dict[str, Any],
     news_data: Optional[Dict[str, Any]] = None,
+    alloc_history: Optional[List[Dict[str, Any]]] = None,
     report_dir: str | Path = "reports",
 ) -> Tuple[Path, Path]:
     out_dir = Path(report_dir)
@@ -42,8 +43,9 @@ def generate_reports(
     latest_html = out_dir / "latest.html"
 
     news_data = news_data or {"headlines": [], "by_code": {}, "total_fetched": 0}
-    md_text = _render_markdown(report_date, results, macro, news_data)
-    html_text = _render_html(report_date, results, macro, news_data)
+    alloc_history = alloc_history or []
+    md_text = _render_markdown(report_date, results, macro, news_data, alloc_history)
+    html_text = _render_html(report_date, results, macro, news_data, alloc_history)
 
     md_path.write_text(md_text, encoding="utf-8")
     html_path.write_text(html_text, encoding="utf-8")
@@ -56,6 +58,7 @@ def _render_markdown(
     results: List[Dict[str, Any]],
     macro: Dict[str, Any],
     news_data: Dict[str, Any],
+    alloc_history: List[Dict[str, Any]],
 ) -> str:
     lines = [
         f"# 全球宏观对冲 ETF 每日决策简报（{report_date}）",
@@ -71,6 +74,14 @@ def _render_markdown(
             f"| {r['code']} | {r['name']} | {r['role']} | {r['close']} | {r['pct_chg']:+.2f}% | "
             f"{r['mom_20']:+.1f}% | {r['score']} | **{r['target_weight']}%** | {r['stance']} |"
         )
+    if alloc_history:
+        lines.extend(["", "## 近 10 日建议配置比例对比趋势", ""])
+        hdr = "| 日期 | 温度 | " + " | ".join(r["name"] for r in results) + " |"
+        sep = "|---|---:|" + "|".join("---:" for _ in results) + "|"
+        lines.extend([hdr, sep])
+        for h in alloc_history:
+            w_cells = " | ".join(f"{h['weights'].get(r['code'], 0)}%" for r in results)
+            lines.append(f"| {h['date']} | {h['risk_temp']}° | {w_cells} |")
     lines.append("")
     by_code = news_data.get("by_code", {})
     for r in results:
@@ -163,6 +174,7 @@ def _render_html(
     results: List[Dict[str, Any]],
     macro: Dict[str, Any],
     news_data: Dict[str, Any],
+    alloc_history: List[Dict[str, Any]],
 ) -> str:
     by_code = news_data.get("by_code", {})
     headlines = news_data.get("headlines", [])
@@ -267,6 +279,71 @@ def _render_html(
         hl_items = "".join(hl_list)
     else:
         hl_items = '<li class="muted">今日暂无达到高重要性阈值的宏观大事件（宁缺毋滥）。</li>'
+
+    # 近 10 日建议配置比例对比趋势模块
+    trend_panel_html = ""
+    if alloc_history:
+        hist_rows = []
+        for h in alloc_history:
+            segs = []
+            for i, r in enumerate(results):
+                w = h["weights"].get(r["code"], 0)
+                if w > 0:
+                    c = BAR_COLORS[i % len(BAR_COLORS)]
+                    lbl = f"{w}%" if w >= 9 else ""
+                    segs.append(
+                        f'<div class="hist-seg" style="width:{w}%;background:{c};" '
+                        f'title="{h["date"]} {html.escape(r["name"])}: {w}%">{lbl}</div>'
+                    )
+            is_today = ' style="font-weight:700;color:var(--accent);"' if h["date"] == report_date else ""
+            hist_rows.append(
+                f'<div class="hist-row">'
+                f'<span class="hist-date"{is_today}>{h["date"][5:]}</span>'
+                f'<span class="hist-temp">{h["risk_temp"]}°</span>'
+                f'<div class="hist-bar">{"".join(segs)}</div>'
+                f'</div>'
+            )
+
+        # 今日 vs 昨日 vs 5日前 变动对比
+        prev_day = alloc_history[-2] if len(alloc_history) >= 2 else alloc_history[-1]
+        prev_5d = alloc_history[-6] if len(alloc_history) >= 6 else alloc_history[0]
+        delta_rows = []
+        for i, r in enumerate(results):
+            c = BAR_COLORS[i % len(BAR_COLORS)]
+            cur_w = r["target_weight"]
+            d1 = cur_w - prev_day["weights"].get(r["code"], 0)
+            d5 = cur_w - prev_5d["weights"].get(r["code"], 0)
+            c1 = "up" if d1 > 0 else ("down" if d1 < 0 else "muted")
+            c5 = "up" if d5 > 0 else ("down" if d5 < 0 else "muted")
+            delta_rows.append(
+                f'<tr>'
+                f'<td><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:{c};margin-right:6px;"></i><strong>{html.escape(r["name"])}</strong></td>'
+                f'<td><strong>{cur_w}%</strong></td>'
+                f'<td class="{c1}">{d1:+d}%</td>'
+                f'<td class="{c5}">{d5:+d}%</td>'
+                f'</tr>'
+            )
+
+        trend_panel_html = f"""
+    <!-- 1.5 近 10 日建议配置比例对比趋势 -->
+    <div class="panel fade-up" style="--delay:80ms;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <div>
+          <strong style="font-size:16px;">📊 近 {len(alloc_history)} 个交易日建议配置比例演变趋势</strong>
+          <span class="xs muted"> — 直观观察资金风向如何从弱势板块流向强势板块</span>
+        </div>
+        <div class="alloc-legend">{"".join(legend_items)}</div>
+      </div>
+      <div class="trend-grid">
+        <div class="hist-chart">{"".join(hist_rows)}</div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>标的</th><th>今日建议</th><th>较昨日({prev_day['date'][5:]})</th><th>较5日前({prev_5d['date'][5:]})</th></tr></thead>
+            <tbody>{"".join(delta_rows)}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>"""
 
     detail_map = {
         r["code"]: {
@@ -386,6 +463,15 @@ def _render_html(
   .bar-seg:hover {{ filter: brightness(1.16); }}
   .alloc-legend {{ display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; }}
   .leg-item i {{ display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }}
+  .trend-grid {{ display: grid; grid-template-columns: 1.45fr 1fr; gap: 20px; align-items: center; }}
+  @media (max-width: 860px) {{ .trend-grid {{ grid-template-columns: 1fr; }} }}
+  .hist-chart {{ display: flex; flex-direction: column; gap: 7px; }}
+  .hist-row {{ display: flex; align-items: center; gap: 8px; font-size: 12px; }}
+  .hist-date {{ width: 44px; color: var(--muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }}
+  .hist-temp {{ width: 34px; color: var(--muted); flex-shrink: 0; text-align: right; font-size: 11px; }}
+  .hist-bar {{ flex: 1; display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: var(--sub); }}
+  .hist-seg {{ display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 600; transition: filter .18s; }}
+  .hist-seg:hover {{ filter: brightness(1.18); }}
   .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(490px, 1fr)); gap: 18px; margin-bottom: 18px; }}
   @media (max-width: 560px) {{ .grid {{ grid-template-columns: 1fr; }} }}
   .card {{
@@ -531,7 +617,7 @@ def _render_html(
         <div class="alloc-legend">{"".join(legend_items)}</div>
       </div>
     </div>
-
+{trend_panel_html}
     <!-- 2. 6只ETF详情与走势卡片 -->
     <div class="grid" id="cardGrid">{"".join(cards)}</div>
 
