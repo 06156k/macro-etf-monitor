@@ -309,36 +309,44 @@ def _normalize_with_caps(raw: Dict[str, float], caps: Dict[str, float]) -> Dict[
     remaining = 100.0
     active = {k for k, v in raw.items() if v > 0}
 
-    for _ in range(10):
+    for _ in range(len(raw) + 2):
         if not active or remaining <= 1e-6:
             break
         total_raw = sum(raw[k] for k in active)
         if total_raw <= 0:
             break
-        overflow = False
-        next_active = set()
+        # 先基于本轮快照 iter_remaining 判定哪些标的会触顶，避免循环内提前改 remaining
+        iter_remaining = remaining
+        capped_this_round = []
         for k in active:
-            alloc = remaining * (raw[k] / total_raw)
+            alloc = iter_remaining * (raw[k] / total_raw)
             if weights[k] + alloc > caps[k] + 1e-9:
+                capped_this_round.append(k)
+
+        if capped_this_round:
+            for k in capped_this_round:
                 remaining -= (caps[k] - weights[k])
                 weights[k] = caps[k]
-                overflow = True
-            else:
-                next_active.add(k)
-        if not overflow:
+                active.remove(k)
+        else:
             for k in active:
-                weights[k] += remaining * (raw[k] / total_raw)
+                weights[k] += iter_remaining * (raw[k] / total_raw)
             remaining = 0.0
             break
-        active = next_active
 
-    # 若仍有未分配余量（比如所有活跃标的都触顶），分摊给尚未触顶的标的
+    # 若所有活跃标的都触顶仍有余量，按剩余空间比例补齐到未触顶标的
     if remaining > 1e-4:
         slack = [k for k in weights if weights[k] < caps[k] - 1e-4]
-        for k in slack:
-            add = min(caps[k] - weights[k], remaining / len(slack))
-            weights[k] += add
-            remaining -= add
+        while remaining > 1e-4 and slack:
+            per = remaining / len(slack)
+            next_slack = []
+            for k in slack:
+                add = min(caps[k] - weights[k], per)
+                weights[k] += add
+                remaining -= add
+                if weights[k] < caps[k] - 1e-4:
+                    next_slack.append(k)
+            slack = next_slack
     return weights
 
 
@@ -346,12 +354,17 @@ def _round_to_100(weights: Dict[str, float], caps: Dict[str, float]) -> Dict[str
     floored = {k: int(math.floor(v)) for k, v in weights.items()}
     diff = 100 - sum(floored.values())
     order = sorted(weights.keys(), key=lambda k: weights[k] - floored[k], reverse=True)
-    for k in order:
-        if diff <= 0:
+    while diff > 0:
+        progressed = False
+        for k in order:
+            if diff <= 0:
+                break
+            if floored[k] < int(caps[k]):
+                floored[k] += 1
+                diff -= 1
+                progressed = True
+        if not progressed:
             break
-        if floored[k] < int(caps[k]):
-            floored[k] += 1
-            diff -= 1
     return floored
 
 
