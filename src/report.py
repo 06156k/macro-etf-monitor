@@ -612,6 +612,8 @@ def _render_html(
         <div class="muted xs">6大互相对冲资产 · 连续2日MA20防假突破 · 路透/彭博中文精选 · 悬浮交互版</div>
       </div>
       <div class="actions">
+        <button class="btn primary desktop-only" id="refreshAppBtn" style="display:none;">🔄 一键刷新行情</button>
+        <button class="btn desktop-only" id="configAppBtn" style="display:none;" onclick="openConfigModal()">⚙️ 标的设置</button>
         <button class="btn primary" onclick="openModal('simModal')">模拟仓位对比</button>
         <button class="btn" id="sortWeightBtn">按建议仓位排序</button>
         <button class="btn" id="sortScoreBtn">按趋势评分排序</button>
@@ -730,6 +732,39 @@ def _render_html(
         <button class="close-x" onclick="closeModal('detailModal')">×</button>
       </div>
       <div id="detailBody" style="font-size:13.5px;line-height:1.65;"></div>
+    </div>
+  </div>
+
+  <!-- 浮窗 5：桌面端专属「标的与参数设置」浮窗 -->
+  <div class="modal-mask" id="configModal" onclick="maskClose(event,'configModal')">
+    <div class="modal-box" style="max-width:860px;">
+      <div class="modal-head">
+        <h3>⚙️ 监控标的与仓位上限设置（自动保存至 config.yaml）</h3>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn" id="addEtfRowBtn">+ 新增 ETF</button>
+          <button class="btn primary" id="saveConfigBtn">保存并刷新</button>
+          <button class="close-x" onclick="closeModal('configModal')">×</button>
+        </div>
+      </div>
+      <div style="margin-bottom:10px;font-size:13px;">
+        调仓偏离阈值：<input type="number" id="cfgThreshold" min="1" max="50" value="10" class="sim-input" /> %
+        <span class="xs muted" style="margin-left:8px;">（单一板块偏离超过该比例时高亮提示调仓）</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="delta-table">
+          <thead><tr><th>代码</th><th>名称</th><th>角色</th><th>类别</th><th>上限%</th><th>QDII</th><th>操作</th></tr></thead>
+          <tbody id="cfgTableBody"></tbody>
+        </table>
+      </div>
+      <div class="xs muted" id="cfgStatus" style="margin-top:10px;">修改后点击「保存并刷新」即可重新拉取行情并重算配置。</div>
+    </div>
+  </div>
+
+  <!-- 桌面端刷新加载遮罩 -->
+  <div class="modal-mask" id="loadingMask">
+    <div class="modal-box" style="max-width:360px;text-align:center;">
+      <h3 style="margin:0 0 8px;">🔄 正在拉取最新行情与国际新闻...</h3>
+      <p class="xs muted" style="margin:0;">直连腾讯行情 + 翻译路透/彭博头条，约需 8–15 秒</p>
     </div>
   </div>
 
@@ -903,6 +938,121 @@ def _render_html(
       document.getElementById('saveStatus').textContent = '已复制 Markdown 复盘到剪贴板！';
     }});
   }});
+
+  // 10. 原生 Mac 桌面软件桥接（仅在 pywebview 桌面客户端内自动激活）
+  let desktopStateCache = {{ sim_pos: {{}}, diaries: {{}} }};
+  let loadedCfgEtfs = [];
+
+  function initDesktopBridge() {{
+    if (!window.pywebview || !window.pywebview.api) return;
+    document.querySelectorAll('.desktop-only').forEach(el => {{ el.style.display = 'inline-block'; }});
+
+    // 从本机 JSON 恢复永久存储的模拟仓位与复盘日记
+    window.pywebview.api.load_user_state().then(st => {{
+      desktopStateCache = st || {{ sim_pos: {{}}, diaries: {{}} }};
+      if (desktopStateCache.sim_pos) {{
+        simInputs.forEach(inp => {{
+          if (desktopStateCache.sim_pos[inp.dataset.code] !== undefined) {{
+            inp.value = desktopStateCache.sim_pos[inp.dataset.code];
+          }}
+        }});
+        updateSim();
+      }}
+      const d = (desktopStateCache.diaries || {{}})[REPORT_DATE];
+      if (d) {{ q1.value = d.q1 || ''; q2.value = d.q2 || ''; q3.value = d.q3 || ''; }}
+    }});
+
+    // 同步保存到本机 JSON 文件
+    const persistDesktop = () => {{
+      const pos = {{}};
+      simInputs.forEach(inp => {{ pos[inp.dataset.code] = Number(inp.value) || 0; }});
+      desktopStateCache.sim_pos = pos;
+      desktopStateCache.diaries = desktopStateCache.diaries || {{}};
+      desktopStateCache.diaries[REPORT_DATE] = {{ q1: q1.value, q2: q2.value, q3: q3.value }};
+      window.pywebview.api.save_user_state(desktopStateCache);
+    }};
+    simInputs.forEach(inp => inp.addEventListener('change', persistDesktop));
+    if (syncSimBtn) syncSimBtn.addEventListener('click', persistDesktop);
+    [q1, q2, q3].forEach(el => el.addEventListener('change', persistDesktop));
+
+    // 一键刷新行情与新闻
+    const refreshBtn = document.getElementById('refreshAppBtn');
+    if (refreshBtn) {{
+      refreshBtn.addEventListener('click', async () => {{
+        openModal('loadingMask');
+        const res = await window.pywebview.api.refresh_data();
+        if (!res || !res.ok) {{
+          closeModal('loadingMask');
+          alert((res && res.message) || '刷新失败');
+        }}
+      }});
+    }}
+
+    // 拦截外部新闻链接，用系统浏览器打开，不跳离桌面软件
+    document.addEventListener('click', e => {{
+      const a = e.target.closest('a[href^="http"]');
+      if (a) {{
+        e.preventDefault();
+        window.pywebview.api.open_external_url(a.href);
+      }}
+    }});
+  }}
+
+  async function openConfigModal() {{
+    if (!window.pywebview || !window.pywebview.api) return;
+    const cfg = await window.pywebview.api.get_config();
+    document.getElementById('cfgThreshold').value = cfg.rebalance_threshold || 10;
+    loadedCfgEtfs = cfg.etfs || [];
+    renderCfgRows();
+    openModal('configModal');
+  }}
+
+  function renderCfgRows() {{
+    const tbody = document.getElementById('cfgTableBody');
+    tbody.innerHTML = loadedCfgEtfs.map((e, i) => `
+      <tr>
+        <td><input class="sim-input" style="width:74px;text-align:left;" value="${{e.code}}" onchange="loadedCfgEtfs[${{i}}].code=this.value.trim()" /></td>
+        <td><input class="sim-input" style="width:104px;text-align:left;" value="${{e.name}}" onchange="loadedCfgEtfs[${{i}}].name=this.value.trim()" /></td>
+        <td><input class="sim-input" style="width:110px;text-align:left;" value="${{e.role}}" onchange="loadedCfgEtfs[${{i}}].role=this.value.trim()" /></td>
+        <td>
+          <select class="sim-input" style="width:76px;text-align:left;" onchange="loadedCfgEtfs[${{i}}].category=this.value">
+            <option value="offense" ${{e.category==='offense'?'selected':''}}>进攻</option>
+            <option value="defense" ${{e.category==='defense'?'selected':''}}>防守</option>
+            <option value="hedge" ${{e.category==='hedge'?'selected':''}}>避险</option>
+          </select>
+        </td>
+        <td><input type="number" class="sim-input" style="width:54px;" value="${{e.max_weight}}" onchange="loadedCfgEtfs[${{i}}].max_weight=Number(this.value)||35" /></td>
+        <td><input type="checkbox" ${{e.qdii?'checked':''}} onchange="loadedCfgEtfs[${{i}}].qdii=this.checked" /></td>
+        <td><button class="mini-btn" onclick="loadedCfgEtfs.splice(${{i}},1);renderCfgRows();">删除</button></td>
+      </tr>`).join('');
+  }}
+
+  const addEtfRowBtn = document.getElementById('addEtfRowBtn');
+  if (addEtfRowBtn) {{
+    addEtfRowBtn.addEventListener('click', () => {{
+      loadedCfgEtfs.push({{ code: '', name: '新ETF', role: '新增板块', category: 'offense', max_weight: 30, qdii: false, note: '', keywords: [] }});
+      renderCfgRows();
+    }});
+  }}
+  const saveConfigBtn = document.getElementById('saveConfigBtn');
+  if (saveConfigBtn) {{
+    saveConfigBtn.addEventListener('click', async () => {{
+      const clean = loadedCfgEtfs.filter(e => e.code);
+      const res = await window.pywebview.api.save_config({{
+        rebalance_threshold: Number(document.getElementById('cfgThreshold').value) || 10,
+        etfs: clean
+      }});
+      document.getElementById('cfgStatus').textContent = res.message || '已保存';
+      if (res.ok) {{
+        closeModal('configModal');
+        openModal('loadingMask');
+        await window.pywebview.api.refresh_data();
+      }}
+    }});
+  }}
+
+  window.addEventListener('pywebviewready', initDesktopBridge);
+  if (window.pywebview) initDesktopBridge();
 </script>
 </body>
 </html>"""
