@@ -1,0 +1,51 @@
+name: 每日宏观ETF看板自动更新与发布
+
+on:
+  schedule:
+    # 北京时间每周一至周五 14:35（尾盘调仓指导）= UTC 06:35
+    - cron: "35 6 * * 1-5"
+    # 北京时间每周一至周五 15:35（盘后收盘定稿）= UTC 07:35
+    - cron: "35 7 * * 1-5"
+  workflow_dispatch:  # 支持在 GitHub 网页/手机端随时一键手动刷新
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装轻量依赖（无需 akshare/pywebview，10秒装完）
+        run: pip install pandas pyyaml requests
+
+      - name: 拉取最新行情与国际新闻并生成看板
+        run: |
+          python main.py
+          mkdir -p public
+          cp reports/latest.html public/index.html
+
+      - name: 上传 GitHub Pages 产物
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: 部署到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

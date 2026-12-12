@@ -18,8 +18,46 @@ def _market_symbol(code: str) -> str:
     return f"sh{code}" if code.startswith(("5", "6")) else f"sz{code}"
 
 
+def _fetch_tencent_realtime(code: str, timeout: float = 5.0) -> Optional[dict]:
+    """拉取腾讯财经盘中/当日实时快照（用于 14:35 尾盘实时决策）。"""
+    sym = _market_symbol(code)
+    url = f"https://qt.gtimg.cn/q={sym}"
+    sess = requests.Session()
+    sess.trust_env = False
+    try:
+        resp = sess.get(url, timeout=timeout, headers={"User-Agent": "Mozilla/5.0"})
+        resp.raise_for_status()
+        parts = resp.text.split("~")
+        if len(parts) < 38:
+            return None
+        price = float(parts[3] or 0)
+        prev_close = float(parts[4] or 0)
+        open_p = float(parts[5] or price)
+        vol = float(parts[6] or 0)
+        high_p = float(parts[33] or price)
+        low_p = float(parts[34] or price)
+        dt_str = str(parts[30] or "")
+        if price <= 0 or len(dt_str) < 8:
+            return None
+        trade_date = f"{dt_str[:4]}-{dt_str[4:6]}-{dt_str[6:8]}"
+        pct = ((price / prev_close) - 1.0) * 100 if prev_close > 0 else 0.0
+        return {
+            "date": trade_date,
+            "open": open_p,
+            "close": price,
+            "high": max(high_p, price),
+            "low": min(low_p, price) if low_p > 0 else price,
+            "volume": vol,
+            "amount": price * vol * 100,
+            "pct_chg": pct,
+            "turnover": 0.0,
+        }
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _fetch_tencent_direct(code: str, lookback_days: int = 120, timeout: float = 8.0) -> pd.DataFrame:
-    """直连腾讯财经前复权日线（trust_env=False 绕过系统代理，避免国内接口 SSL 断连）。"""
+    """直连腾讯财经前复权日线 + 自动拼入当日盘中实时快照。"""
     sym = _market_symbol(code)
     url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{lookback_days + 10},qfq"
     sess = requests.Session()
@@ -33,7 +71,6 @@ def _fetch_tencent_direct(code: str, lookback_days: int = 120, timeout: float = 
 
     records = []
     for r in rows:
-        # 腾讯日线格式: [date, open, close, high, low, volume, ...]
         if len(r) < 6:
             continue
         records.append({
@@ -47,6 +84,15 @@ def _fetch_tencent_direct(code: str, lookback_days: int = 120, timeout: float = 
             "pct_chg": 0.0,
             "turnover": 0.0,
         })
+
+    # 若盘中实时快照日期 >= 历史最后一天，自动更新/追加当日实时价
+    rt = _fetch_tencent_realtime(code, timeout=5.0)
+    if rt and records:
+        if rt["date"] == records[-1]["date"]:
+            records[-1].update(rt)
+        elif rt["date"] > records[-1]["date"]:
+            records.append(rt)
+
     return _normalize_dataframe(pd.DataFrame(records)).tail(lookback_days).reset_index(drop=True)
 
 
