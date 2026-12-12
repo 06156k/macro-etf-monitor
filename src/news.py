@@ -109,9 +109,9 @@ def fetch_macro_news(
     intl_items.sort(key=lambda x: x[0], reverse=True)
     cn_items.sort(key=lambda x: x[0], reverse=True)
 
-    # 头条强制均衡配比：前 5 条优先 Reuters/Bloomberg/FT + 前 5 条国内高价值宏观
-    top_intl = [it for _, it in intl_items[:5]]
-    top_cn = [it for _, it in cn_items[:5]]
+    # 头条强制均衡配比：前 9 条国际一手媒体 + 前 9 条国内高价值宏观
+    top_intl = [it for _, it in intl_items[:9]]
+    top_cn = [it for _, it in cn_items[:9]]
     headlines: List[Dict[str, str]] = []
     for a, b in zip(top_intl, top_cn):
         headlines.extend([a, b])
@@ -135,7 +135,7 @@ def fetch_macro_news(
                 break
         by_code[code] = matched
 
-    final_headlines = headlines[:10]
+    final_headlines = headlines[:18]
     # 仅对最终展示的英文国际媒体标题做自动中文翻译（速度快、保留原链接）
     _translate_items_to_zh(final_headlines, timeout=timeout)
     for items_list in by_code.values():

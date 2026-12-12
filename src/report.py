@@ -298,6 +298,12 @@ def _render_html(
                 cls = "imp-bull" if d == "利好" else ("imp-bear" if d == "利空" else "imp-neu")
                 ico = "🟢" if d == "利好" else ("🔴" if d == "利空" else "🟡")
                 pills.append(f'<span class="imp-pill {cls}">{ico} {d} {etf_n}</span>')
+            watch_txt = str(c.get("watch_point", "")).strip()
+            watch_html = (
+                f'<div class="digest-watch"><strong>🎯 接下来盯什么：</strong>{html.escape(watch_txt)}</div>'
+                if watch_txt
+                else ""
+            )
             digest_cards.append(f"""
             <article class="digest-card">
               <div class="digest-head">
@@ -305,16 +311,17 @@ def _render_html(
                 <span class="src-tag">{html.escape(str(c.get('source_hint', '宏观')))}</span>
               </div>
               <p class="digest-fact">{html.escape(str(c.get('what_happened', '')))}</p>
-              <div class="digest-logic"><strong>传导逻辑：</strong>{html.escape(str(c.get('macro_logic', '')))}</div>
+              <div class="digest-logic"><strong>🔗 传导逻辑：</strong>{html.escape(str(c.get('macro_logic', '')))}</div>
+              {watch_html}
               <div class="imp-row">{"".join(pills)}</div>
             </article>""")
         ai_digest_html = f"""
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
-        <h3 style="margin:0;font-size:16px;">🧠 今日 AI 宏观精读（免跳外链 · 30秒看懂涨跌逻辑）</h3>
-        <span class="xs muted">DeepSeek 提炼自路透 / 彭博 / 国内政策</span>
+        <h3 style="margin:0;font-size:16px;">🧠 今日深度宏观精读（免跳外链 · 完整研报版）</h3>
+        <span class="xs muted">DeepSeek 深度提炼 · 路透 / 彭博 / 国内政策</span>
       </div>
-      {f'<div class="plain-box" style="margin-bottom:12px;"><strong>今日主线：</strong>{one_line}</div>' if one_line else ''}
+      {f'<div class="plain-box" style="margin-bottom:12px;line-height:1.7;"><strong>🌐 今日全景总评：</strong>{one_line}</div>' if one_line else ''}
       <div class="digest-grid">{"".join(digest_cards)}</div>
     </div>"""
 
@@ -618,7 +625,8 @@ def _render_html(
   .digest-head {{ display: flex; justify-content: space-between; align-items: start; gap: 8px; }}
   .digest-head h4 {{ margin: 0; font-size: 14.5px; line-height: 1.35; }}
   .digest-fact {{ margin: 0; font-size: 13px; line-height: 1.6; color: var(--text); }}
-  .digest-logic {{ font-size: 12.5px; line-height: 1.5; color: var(--muted); background: var(--card); padding: 7px 9px; border-radius: 8px; border-left: 3px solid var(--accent2); }}
+  .digest-logic {{ font-size: 12.5px; line-height: 1.6; color: var(--muted); background: var(--card); padding: 8px 10px; border-radius: 8px; border-left: 3px solid var(--accent2); }}
+  .digest-watch {{ font-size: 12.5px; line-height: 1.55; color: var(--text); background: rgba(56,189,248,.1); padding: 7px 10px; border-radius: 8px; border-left: 3px solid var(--accent); }}
   .imp-row {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }}
   .imp-pill {{ font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 999px; }}
   .imp-bull {{ background: rgba(16,185,129,.18); color: #34d399; }}
