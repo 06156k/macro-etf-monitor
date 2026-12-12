@@ -232,19 +232,24 @@ def _render_html(
 
         cards.append(f"""
         <section class="card fade-up" style="--delay:{idx * 70}ms;" data-score="{r['score']}" data-weight="{r['target_weight']}" data-idx="{idx}">
-          <div class="card-head">
+          <div class="card-head" onclick="toggleMobileCard(this)">
             <div>
               <h3>{html.escape(r['name'])} <small>{r['code']}</small> <span class="role-tag">{html.escape(r['role'])}</span> {qdii_badge}</h3>
-              <p class="note">{html.escape(r['note'])}</p>
+              <p class="note hide-mobile">{html.escape(r['note'])}</p>
+              <div class="m-card-sub">
+                <span class="{chg_cls}" style="font-weight:600;">{r['pct_chg']:+.2f}%</span> · 20日 {r['mom_20']:+.1f}% · {r['score']}分
+              </div>
             </div>
             <div class="head-right">
-              <span class="badge {badge_cls}">{r['stance']} · {r['score']}分</span>
+              <span class="badge {badge_cls} hide-mobile">{r['stance']} · {r['score']}分</span>
               <div style="display:flex;align-items:center;gap:6px;">
                 <span class="weight-pill">建议 {r['target_weight']}%</span>
-                <button class="mini-btn detail-btn" data-code="{r['code']}">浮窗详情</button>
+                <button class="mini-btn detail-btn hide-mobile" data-code="{r['code']}">浮窗详情</button>
+                <span class="m-chevron">▾</span>
               </div>
             </div>
           </div>
+          <div class="card-body">
           <div class="plain-box"><strong>人话逻辑：</strong>{html.escape(r['plain_logic'])}</div>
           <div class="metrics">
             <div><span>收盘价</span><strong>{r['close']}</strong></div>
@@ -260,6 +265,7 @@ def _render_html(
             <div><h4>风险提示</h4><ul>{risk_li}</ul></div>
           </div>
           {news_html}
+          </div>
         </section>""")
 
     if headlines:
@@ -605,34 +611,63 @@ def _render_html(
   .cheat-item {{ background: var(--sub); border-radius: 10px; padding: 12px; font-size: 12.5px; line-height: 1.5; }}
   footer {{ margin-top: 24px; color: var(--muted); font-size: 12px; text-align: center; }}
 
-  /* 手机端专属响应式布局优化 (iPhone / Android) */
+  .mobile-tabbar, .mobile-only-bar, .m-card-sub, .m-chevron, .m-sec-tools {{ display: none; }}
+
+  /* 手机端专属 FinTech 原生 App 布局 (底部4栏Tab + 极简顶栏 + 折叠卡片) */
   @media (max-width: 640px) {{
-    body {{ padding: 10px 10px calc(82px + env(safe-area-inset-bottom)); }}
+    body {{ padding: 8px 10px calc(76px + env(safe-area-inset-bottom)); }}
     .topbar {{
-      position: static; padding: 12px 14px; margin-bottom: 12px; border-radius: 14px; gap: 8px;
+      position: static; padding: 8px 12px; margin-bottom: 10px; border-radius: 12px;
+      flex-wrap: nowrap; justify-content: space-between; align-items: center;
     }}
-    .topbar h1 {{ font-size: 16.5px; line-height: 1.3; }}
-    .topbar-sub, .hide-mobile {{ display: none !important; }}
-    .actions {{ width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }}
-    .btn {{ padding: 6px 8px; font-size: 12px; text-align: center; }}
-    .panel, .card {{ padding: 14px; border-radius: 14px; margin-bottom: 12px; }}
-    .grid {{ gap: 12px; margin-bottom: 12px; }}
-    .card-head {{ flex-direction: column; gap: 8px; }}
-    .head-right {{ width: 100%; flex-direction: row; justify-content: space-between; align-items: center; }}
+    .topbar h1 {{ font-size: 16px; white-space: nowrap; }}
+    .topbar-sub, .hide-mobile, .desktop-dock {{ display: none !important; }}
+    .actions {{ width: auto; display: flex; gap: 6px; }}
+    .btn {{ padding: 5px 9px; font-size: 13px; }}
+    .panel, .card {{ padding: 13px; border-radius: 14px; margin-bottom: 10px; }}
+    .grid {{ gap: 10px; margin-bottom: 10px; }}
+    .mobile-only-bar {{
+      display: flex; justify-content: space-between; align-items: center;
+      margin: 4px 2px 8px;
+    }}
+    .m-card-sub {{ display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }}
+    .m-chevron {{ display: inline-block; font-size: 14px; color: var(--muted); transition: transform .2s; }}
+    .card.m-open .m-chevron {{ transform: rotate(180deg); color: var(--accent); }}
+    .card-head {{ flex-direction: row; align-items: center; margin-bottom: 0; cursor: pointer; }}
+    .card.m-open .card-head {{ margin-bottom: 10px; }}
+    .card-body {{ display: none; }}
+    .card.m-open .card-body {{ display: block; animation: fadeIn .2s ease; }}
+    .head-right {{ align-items: flex-end; flex-shrink: 0; }}
+    .weight-pill {{ font-size: 14px; }}
     .lists {{ grid-template-columns: 1fr; gap: 8px; }}
     .metrics {{ grid-template-columns: repeat(2, 1fr); gap: 6px; }}
     .metrics div {{ padding: 7px 8px; }}
-    .alloc-bar {{ height: 30px; }}
+    .alloc-bar {{ height: 28px; }}
     .alloc-legend {{ gap: 8px; font-size: 12px; }}
     .hist-row {{ gap: 5px; font-size: 11px; }}
     .hist-date {{ width: 38px; }}
     .hist-temp {{ width: 30px; }}
     .hist-bar {{ height: 24px; }}
-    .floating-dock {{
-      left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom));
-      justify-content: space-around; padding: 6px 6px; gap: 4px;
+    /* 手机端按 Tab 显隐分区 */
+    .m-section {{ display: none; }}
+    body[data-mtab="home"] .m-sec-home {{ display: block; }}
+    body[data-mtab="trend"] .m-sec-trend {{ display: block; }}
+    body[data-mtab="news"] .m-sec-news {{ display: block; }}
+    body[data-mtab="tools"] .m-sec-tools {{ display: block; }}
+    /* 手机原生底部 4 栏 TabBar */
+    .mobile-tabbar {{
+      display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+      background: var(--card-solid); border-top: 1px solid var(--border);
+      box-shadow: 0 -6px 24px rgba(0,0,0,.28);
     }}
-    .dock-btn {{ padding: 7px 6px; font-size: 11.5px; flex: 1; text-align: center; }}
+    .m-tab {{
+      flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      border: none; background: transparent; color: var(--muted);
+      font-size: 11px; font-weight: 600; padding: 4px 0; cursor: pointer;
+    }}
+    .m-tab .m-ico {{ font-size: 18px; line-height: 1.1; }}
+    .m-tab.active {{ color: var(--accent); }}
     .modal-mask {{ padding: 10px; align-items: flex-end; }}
     .modal-box {{ padding: 16px; border-radius: 16px 16px 12px 12px; max-height: 82vh; }}
     .modal-head h3 {{ font-size: 15px; }}
@@ -644,20 +679,21 @@ def _render_html(
   <div class="wrap">
     <div class="topbar">
       <div class="topbar-title">
-        <h1>宏观对冲 ETF 看板 · {report_date}</h1>
-        <div class="muted xs topbar-sub">6大互相对冲资产 · 连续2日MA20防假突破 · 路透/彭博中文精选 · 悬浮交互版</div>
+        <h1>宏观ETF · {report_date[5:]}</h1>
+        <div class="muted xs topbar-sub">6大互相对冲资产 · 连续2日MA20防假突破 · 路透/彭博中文精选</div>
       </div>
       <div class="actions">
         <button class="btn primary desktop-only" id="refreshAppBtn" style="display:none;">🔄 刷新</button>
         <button class="btn desktop-only" id="configAppBtn" style="display:none;" onclick="openConfigModal()">⚙️ 设置</button>
         <button class="btn primary hide-mobile" onclick="openModal('simModal')">模拟仓位对比</button>
-        <button class="btn" id="sortWeightBtn">按仓位</button>
-        <button class="btn" id="sortScoreBtn">按评分</button>
-        <button class="btn" id="themeBtn">换肤</button>
+        <button class="btn hide-mobile" id="sortWeightBtn">按仓位</button>
+        <button class="btn hide-mobile" id="sortScoreBtn">按评分</button>
+        <button class="btn" id="themeBtn">🌓</button>
       </div>
     </div>
 
     <!-- 1. 宏观风险温度计 + 建议配置条 -->
+    <div class="m-section m-sec-home">
     <div class="panel macro-grid fade-up">
       <div>
         <div class="xs muted">宏观风险偏好温度计（进攻均分 {macro.get('offense_avg', 50)} vs 防守/避险 {macro.get('defense_avg', 50)}）</div>
@@ -675,26 +711,51 @@ def _render_html(
         <div class="alloc-legend">{"".join(legend_items)}</div>
       </div>
     </div>
+    </div>
+    <div class="m-section m-sec-trend">
 {trend_panel_html}
-    <!-- 2. 6只ETF详情与走势卡片 -->
+    </div>
+    <!-- 2. 6只ETF详情与走势卡片（手机端默认紧凑折叠，点击展开） -->
+    <div class="m-section m-sec-home">
+    <div class="mobile-only-bar">
+      <span class="xs muted">点击任意卡片展开走势图与逻辑</span>
+      <div style="display:flex;gap:6px;">
+        <button class="mini-btn" id="mSortWeightBtn">按仓位</button>
+        <button class="mini-btn" id="mSortScoreBtn">按评分</button>
+      </div>
+    </div>
     <div class="grid" id="cardGrid">{"".join(cards)}</div>
+    </div>
 
     <!-- 3. 全球权威财经头条 -->
+    <div class="m-section m-sec-news">
     <div class="panel fade-up">
       <h3 style="margin:0 0 12px;font-size:16px;">全球权威财经头条（Bloomberg / Reuters 中文精选 + 国内宏观）</h3>
       <ul class="hl-list" style="font-size:13px;">{hl_items}</ul>
     </div>
+    </div>
+
+    <!-- 4. 手机端专属「仓位 + 课堂」Tab 容器（电脑端隐藏，电脑端走浮窗） -->
+    <div class="m-section m-sec-tools" id="mobileToolsMount"></div>
 
     <footer>免责声明：本看板仅为客观市场数据、技术指标与公开财经新闻整理，用于量化学习与宏观复盘，不构成任何投资建议。</footer>
   </div>
 
-  <!-- 右下角悬浮快捷栏 -->
-  <div class="floating-dock">
+  <!-- 电脑端右下角悬浮快捷栏 -->
+  <div class="floating-dock desktop-dock">
     <button class="dock-btn" onclick="openModal('simModal')">⚖️ 模拟仓位</button>
     <button class="dock-btn" onclick="openModal('lessonModal')">🎓 宏观课堂</button>
     <button class="dock-btn" onclick="openModal('diaryModal')">📝 复盘日记</button>
     <button class="dock-btn" onclick="window.scrollTo({{top:0,behavior:'smooth'}})">↑ 顶部</button>
   </div>
+
+  <!-- 手机端原生底部 4 栏 Tab 导航（无复盘日记） -->
+  <nav class="mobile-tabbar" id="mobileTabbar">
+    <button class="m-tab active" data-tab="home"><span class="m-ico">📊</span><span>总览</span></button>
+    <button class="m-tab" data-tab="trend"><span class="m-ico">📈</span><span>趋势</span></button>
+    <button class="m-tab" data-tab="news"><span class="m-ico">📰</span><span>头条</span></button>
+    <button class="m-tab" data-tab="tools"><span class="m-ico">⚖️</span><span>仓位</span></button>
+  </nav>
 
   <!-- 浮窗 1：模拟仓位对比器 -->
   <div class="modal-mask" id="simModal" onclick="maskClose(event,'simModal')">
@@ -853,6 +914,44 @@ def _render_html(
   }}
   document.getElementById('sortWeightBtn').addEventListener('click', () => sortCards('weight'));
   document.getElementById('sortScoreBtn').addEventListener('click', () => sortCards('score'));
+  const mSortW = document.getElementById('mSortWeightBtn');
+  const mSortS = document.getElementById('mSortScoreBtn');
+  if (mSortW) mSortW.addEventListener('click', () => sortCards('weight'));
+  if (mSortS) mSortS.addEventListener('click', () => sortCards('score'));
+
+  // 手机端：折叠卡片 + 底部 4 栏 Tab 切换 + 挂载模拟仓位/课堂到「仓位」Tab
+  function toggleMobileCard(headEl) {{
+    if (window.innerWidth > 640) return;
+    const card = headEl.closest('.card');
+    if (card) card.classList.toggle('m-open');
+  }}
+  document.body.dataset.mtab = 'home';
+  document.querySelectorAll('#mobileTabbar .m-tab').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const tab = btn.dataset.tab;
+      document.body.dataset.mtab = tab;
+      document.querySelectorAll('#mobileTabbar .m-tab').forEach(b => b.classList.toggle('active', b === btn));
+      window.scrollTo({{ top: 0, behavior: 'instant' }});
+      if (tab === 'tools') mountMobileTools();
+    }});
+  }});
+  let mobileToolsMounted = false;
+  function mountMobileTools() {{
+    if (mobileToolsMounted) return;
+    const mount = document.getElementById('mobileToolsMount');
+    const simBox = document.querySelector('#simModal .modal-box');
+    const lessonBox = document.querySelector('#lessonModal .modal-box');
+    if (mount && simBox && lessonBox) {{
+      const p1 = document.createElement('div'); p1.className = 'panel';
+      const p2 = document.createElement('div'); p2.className = 'panel';
+      while (simBox.firstChild) p1.appendChild(simBox.firstChild);
+      while (lessonBox.firstChild) p2.appendChild(lessonBox.firstChild);
+      p1.querySelectorAll('.close-x').forEach(x => x.style.display = 'none');
+      p2.querySelectorAll('.close-x').forEach(x => x.style.display = 'none');
+      mount.appendChild(p1); mount.appendChild(p2);
+      mobileToolsMounted = true;
+    }}
+  }}
   const toggleHistBtn = document.getElementById('toggleHistTableBtn');
   const fullHistWrap = document.getElementById('fullHistTableWrap');
   if (toggleHistBtn && fullHistWrap) {{
