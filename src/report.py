@@ -604,23 +604,56 @@ def _render_html(
   .cheat-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 10px; }}
   .cheat-item {{ background: var(--sub); border-radius: 10px; padding: 12px; font-size: 12.5px; line-height: 1.5; }}
   footer {{ margin-top: 24px; color: var(--muted); font-size: 12px; text-align: center; }}
+
+  /* 手机端专属响应式布局优化 (iPhone / Android) */
+  @media (max-width: 640px) {{
+    body {{ padding: 10px 10px calc(82px + env(safe-area-inset-bottom)); }}
+    .topbar {{
+      position: static; padding: 12px 14px; margin-bottom: 12px; border-radius: 14px; gap: 8px;
+    }}
+    .topbar h1 {{ font-size: 16.5px; line-height: 1.3; }}
+    .topbar-sub, .hide-mobile {{ display: none !important; }}
+    .actions {{ width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }}
+    .btn {{ padding: 6px 8px; font-size: 12px; text-align: center; }}
+    .panel, .card {{ padding: 14px; border-radius: 14px; margin-bottom: 12px; }}
+    .grid {{ gap: 12px; margin-bottom: 12px; }}
+    .card-head {{ flex-direction: column; gap: 8px; }}
+    .head-right {{ width: 100%; flex-direction: row; justify-content: space-between; align-items: center; }}
+    .lists {{ grid-template-columns: 1fr; gap: 8px; }}
+    .metrics {{ grid-template-columns: repeat(2, 1fr); gap: 6px; }}
+    .metrics div {{ padding: 7px 8px; }}
+    .alloc-bar {{ height: 30px; }}
+    .alloc-legend {{ gap: 8px; font-size: 12px; }}
+    .hist-row {{ gap: 5px; font-size: 11px; }}
+    .hist-date {{ width: 38px; }}
+    .hist-temp {{ width: 30px; }}
+    .hist-bar {{ height: 24px; }}
+    .floating-dock {{
+      left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom));
+      justify-content: space-around; padding: 6px 6px; gap: 4px;
+    }}
+    .dock-btn {{ padding: 7px 6px; font-size: 11.5px; flex: 1; text-align: center; }}
+    .modal-mask {{ padding: 10px; align-items: flex-end; }}
+    .modal-box {{ padding: 16px; border-radius: 16px 16px 12px 12px; max-height: 82vh; }}
+    .modal-head h3 {{ font-size: 15px; }}
+  }}
 </style>
 </head>
 <body>
   <div class="aura"></div>
   <div class="wrap">
     <div class="topbar">
-      <div>
-        <h1>全球宏观对冲 ETF 决策与成长看板 · {report_date}</h1>
-        <div class="muted xs">6大互相对冲资产 · 连续2日MA20防假突破 · 路透/彭博中文精选 · 悬浮交互版</div>
+      <div class="topbar-title">
+        <h1>宏观对冲 ETF 看板 · {report_date}</h1>
+        <div class="muted xs topbar-sub">6大互相对冲资产 · 连续2日MA20防假突破 · 路透/彭博中文精选 · 悬浮交互版</div>
       </div>
       <div class="actions">
-        <button class="btn primary desktop-only" id="refreshAppBtn" style="display:none;">🔄 一键刷新行情</button>
-        <button class="btn desktop-only" id="configAppBtn" style="display:none;" onclick="openConfigModal()">⚙️ 标的设置</button>
-        <button class="btn primary" onclick="openModal('simModal')">模拟仓位对比</button>
-        <button class="btn" id="sortWeightBtn">按建议仓位排序</button>
-        <button class="btn" id="sortScoreBtn">按趋势评分排序</button>
-        <button class="btn" id="themeBtn">浅色/暗黑切换</button>
+        <button class="btn primary desktop-only" id="refreshAppBtn" style="display:none;">🔄 刷新</button>
+        <button class="btn desktop-only" id="configAppBtn" style="display:none;" onclick="openConfigModal()">⚙️ 设置</button>
+        <button class="btn primary hide-mobile" onclick="openModal('simModal')">模拟仓位对比</button>
+        <button class="btn" id="sortWeightBtn">按仓位</button>
+        <button class="btn" id="sortScoreBtn">按评分</button>
+        <button class="btn" id="themeBtn">换肤</button>
       </div>
     </div>
 

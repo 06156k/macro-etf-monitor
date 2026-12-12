@@ -1,6 +1,8 @@
 name: 每日宏观ETF看板自动更新与发布
 
 on:
+  push:
+    branches: [main]
   schedule:
     # 北京时间每周一至周五 14:35（尾盘调仓指导）= UTC 06:35
     - cron: "35 6 * * 1-5"
