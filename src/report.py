@@ -339,7 +339,7 @@ def _render_html(
 
         trend_panel_html = f"""
     <!-- 1.5 近 10 日建议配置比例对比趋势 -->
-    <div class="panel fade-up" style="--delay:80ms;">
+    <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
         <div>
           <strong style="font-size:16px;">📊 近 {len(alloc_history)} 个交易日建议配置比例演变趋势</strong>
@@ -613,9 +613,10 @@ def _render_html(
 
   .mobile-tabbar, .mobile-only-bar, .m-card-sub, .m-chevron, .m-sec-tools {{ display: none; }}
 
-  /* 手机端专属 FinTech 原生 App 布局 (底部4栏Tab + 极简顶栏 + 折叠卡片) */
+  /* 手机端专属 FinTech 原生 App 布局 (适配灵动岛 + 底部3栏Tab + 折叠卡片) */
   @media (max-width: 640px) {{
-    body {{ padding: 8px 10px calc(76px + env(safe-area-inset-bottom)); }}
+    body {{ padding: calc(14px + env(safe-area-inset-top)) 10px calc(76px + env(safe-area-inset-bottom)); }}
+    .fade-up {{ opacity: 1 !important; transform: none !important; animation: none !important; }}
     .topbar {{
       position: static; padding: 8px 12px; margin-bottom: 10px; border-radius: 12px;
       flex-wrap: nowrap; justify-content: space-between; align-items: center;
@@ -653,7 +654,6 @@ def _render_html(
     body[data-mtab="home"] .m-sec-home {{ display: block; }}
     body[data-mtab="trend"] .m-sec-trend {{ display: block; }}
     body[data-mtab="news"] .m-sec-news {{ display: block; }}
-    body[data-mtab="tools"] .m-sec-tools {{ display: block; }}
     /* 手机原生底部 4 栏 TabBar */
     .mobile-tabbar {{
       display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
@@ -729,14 +729,12 @@ def _render_html(
 
     <!-- 3. 全球权威财经头条 -->
     <div class="m-section m-sec-news">
-    <div class="panel fade-up">
+    <div class="panel">
       <h3 style="margin:0 0 12px;font-size:16px;">全球权威财经头条（Bloomberg / Reuters 中文精选 + 国内宏观）</h3>
       <ul class="hl-list" style="font-size:13px;">{hl_items}</ul>
     </div>
+    <div id="mobileLessonMount"></div>
     </div>
-
-    <!-- 4. 手机端专属「仓位 + 课堂」Tab 容器（电脑端隐藏，电脑端走浮窗） -->
-    <div class="m-section m-sec-tools" id="mobileToolsMount"></div>
 
     <footer>免责声明：本看板仅为客观市场数据、技术指标与公开财经新闻整理，用于量化学习与宏观复盘，不构成任何投资建议。</footer>
   </div>
@@ -749,12 +747,11 @@ def _render_html(
     <button class="dock-btn" onclick="window.scrollTo({{top:0,behavior:'smooth'}})">↑ 顶部</button>
   </div>
 
-  <!-- 手机端原生底部 4 栏 Tab 导航（无复盘日记） -->
+  <!-- 手机端原生底部 3 栏极简 Tab 导航（决策 / 趋势 / 头条） -->
   <nav class="mobile-tabbar" id="mobileTabbar">
-    <button class="m-tab active" data-tab="home"><span class="m-ico">📊</span><span>总览</span></button>
+    <button class="m-tab active" data-tab="home"><span class="m-ico">📊</span><span>决策</span></button>
     <button class="m-tab" data-tab="trend"><span class="m-ico">📈</span><span>趋势</span></button>
     <button class="m-tab" data-tab="news"><span class="m-ico">📰</span><span>头条</span></button>
-    <button class="m-tab" data-tab="tools"><span class="m-ico">⚖️</span><span>仓位</span></button>
   </nav>
 
   <!-- 浮窗 1：模拟仓位对比器 -->
@@ -932,24 +929,20 @@ def _render_html(
       document.body.dataset.mtab = tab;
       document.querySelectorAll('#mobileTabbar .m-tab').forEach(b => b.classList.toggle('active', b === btn));
       window.scrollTo({{ top: 0, behavior: 'instant' }});
-      if (tab === 'tools') mountMobileTools();
+      if (tab === 'news') mountMobileLesson();
     }});
   }});
-  let mobileToolsMounted = false;
-  function mountMobileTools() {{
-    if (mobileToolsMounted) return;
-    const mount = document.getElementById('mobileToolsMount');
-    const simBox = document.querySelector('#simModal .modal-box');
+  let mobileLessonMounted = false;
+  function mountMobileLesson() {{
+    if (mobileLessonMounted) return;
+    const mount = document.getElementById('mobileLessonMount');
     const lessonBox = document.querySelector('#lessonModal .modal-box');
-    if (mount && simBox && lessonBox) {{
-      const p1 = document.createElement('div'); p1.className = 'panel';
-      const p2 = document.createElement('div'); p2.className = 'panel';
-      while (simBox.firstChild) p1.appendChild(simBox.firstChild);
-      while (lessonBox.firstChild) p2.appendChild(lessonBox.firstChild);
-      p1.querySelectorAll('.close-x').forEach(x => x.style.display = 'none');
-      p2.querySelectorAll('.close-x').forEach(x => x.style.display = 'none');
-      mount.appendChild(p1); mount.appendChild(p2);
-      mobileToolsMounted = true;
+    if (mount && lessonBox) {{
+      const p = document.createElement('div'); p.className = 'panel';
+      while (lessonBox.firstChild) p.appendChild(lessonBox.firstChild);
+      p.querySelectorAll('.close-x').forEach(x => x.style.display = 'none');
+      mount.appendChild(p);
+      mobileLessonMounted = true;
     }}
   }}
   const toggleHistBtn = document.getElementById('toggleHistTableBtn');
