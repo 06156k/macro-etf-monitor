@@ -32,6 +32,7 @@ def generate_reports(
     macro: Dict[str, Any],
     news_data: Optional[Dict[str, Any]] = None,
     alloc_history: Optional[List[Dict[str, Any]]] = None,
+    ai_digest: Optional[Dict[str, Any]] = None,
     report_dir: str | Path = "reports",
 ) -> Tuple[Path, Path]:
     out_dir = Path(report_dir)
@@ -44,8 +45,8 @@ def generate_reports(
 
     news_data = news_data or {"headlines": [], "by_code": {}, "total_fetched": 0}
     alloc_history = alloc_history or []
-    md_text = _render_markdown(report_date, results, macro, news_data, alloc_history)
-    html_text = _render_html(report_date, results, macro, news_data, alloc_history)
+    md_text = _render_markdown(report_date, results, macro, news_data, alloc_history, ai_digest)
+    html_text = _render_html(report_date, results, macro, news_data, alloc_history, ai_digest)
 
     md_path.write_text(md_text, encoding="utf-8")
     html_path.write_text(html_text, encoding="utf-8")
@@ -59,6 +60,7 @@ def _render_markdown(
     macro: Dict[str, Any],
     news_data: Dict[str, Any],
     alloc_history: List[Dict[str, Any]],
+    ai_digest: Optional[Dict[str, Any]] = None,
 ) -> str:
     lines = [
         f"# 全球宏观对冲 ETF 每日决策简报（{report_date}）",
@@ -74,6 +76,20 @@ def _render_markdown(
             f"| {r['code']} | {r['name']} | {r['role']} | {r['close']} | {r['pct_chg']:+.2f}% | "
             f"{r['mom_20']:+.1f}% | {r['score']} | **{r['target_weight']}%** | {r['stance']} |"
         )
+    if ai_digest and ai_digest.get("cards"):
+        lines.extend(["", "## 今日 AI 宏观精读（免跳外链）", ""])
+        if ai_digest.get("one_line_summary"):
+            lines.append(f"> **主线一句话**：{ai_digest['one_line_summary']}")
+            lines.append("")
+        for c in ai_digest["cards"]:
+            imp = " / ".join(f"{x.get('etf','')}:{x.get('direction','')}" for x in c.get("impacts", []))
+            lines.extend([
+                f"### {c.get('title','')}（{c.get('source_hint','')}）",
+                f"- **发生了什么**：{c.get('what_happened','')}",
+                f"- **传导逻辑**：{c.get('macro_logic','')}",
+                f"- **影响板块**：{imp}",
+                "",
+            ])
     if alloc_history:
         lines.extend(["", "## 近 10 日建议配置比例对比趋势", ""])
         hdr = "| 日期 | 温度 | " + " | ".join(r["name"] for r in results) + " |"
@@ -175,6 +191,7 @@ def _render_html(
     macro: Dict[str, Any],
     news_data: Dict[str, Any],
     alloc_history: List[Dict[str, Any]],
+    ai_digest: Optional[Dict[str, Any]] = None,
 ) -> str:
     by_code = news_data.get("by_code", {})
     headlines = news_data.get("headlines", [])
@@ -267,6 +284,39 @@ def _render_html(
           {news_html}
           </div>
         </section>""")
+
+    # AI 宏观精读卡（免跳外链，30秒看懂全球宏观大事与ETF传导逻辑）
+    ai_digest_html = ""
+    if ai_digest and ai_digest.get("cards"):
+        one_line = html.escape(str(ai_digest.get("one_line_summary", "")))
+        digest_cards = []
+        for c in ai_digest["cards"]:
+            pills = []
+            for imp in c.get("impacts", []):
+                d = str(imp.get("direction", "中性"))
+                etf_n = html.escape(str(imp.get("etf", "")))
+                cls = "imp-bull" if d == "利好" else ("imp-bear" if d == "利空" else "imp-neu")
+                ico = "🟢" if d == "利好" else ("🔴" if d == "利空" else "🟡")
+                pills.append(f'<span class="imp-pill {cls}">{ico} {d} {etf_n}</span>')
+            digest_cards.append(f"""
+            <article class="digest-card">
+              <div class="digest-head">
+                <h4>{html.escape(str(c.get('title', '')))}</h4>
+                <span class="src-tag">{html.escape(str(c.get('source_hint', '宏观')))}</span>
+              </div>
+              <p class="digest-fact">{html.escape(str(c.get('what_happened', '')))}</p>
+              <div class="digest-logic"><strong>传导逻辑：</strong>{html.escape(str(c.get('macro_logic', '')))}</div>
+              <div class="imp-row">{"".join(pills)}</div>
+            </article>""")
+        ai_digest_html = f"""
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:16px;">🧠 今日 AI 宏观精读（免跳外链 · 30秒看懂涨跌逻辑）</h3>
+        <span class="xs muted">DeepSeek 提炼自路透 / 彭博 / 国内政策</span>
+      </div>
+      {f'<div class="plain-box" style="margin-bottom:12px;"><strong>今日主线：</strong>{one_line}</div>' if one_line else ''}
+      <div class="digest-grid">{"".join(digest_cards)}</div>
+    </div>"""
 
     if headlines:
         hl_list = []
@@ -563,6 +613,20 @@ def _render_html(
   .news-block {{ border-top: 1px dashed var(--border); padding-top: 10px; font-size: 12.5px; }}
   .hl-item {{ margin-bottom: 10px; }}
   .src-tag {{ display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(56,189,248,.16); color: var(--accent); font-weight: 600; margin-right: 4px; }}
+  .digest-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }}
+  .digest-card {{ background: var(--sub); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }}
+  .digest-head {{ display: flex; justify-content: space-between; align-items: start; gap: 8px; }}
+  .digest-head h4 {{ margin: 0; font-size: 14.5px; line-height: 1.35; }}
+  .digest-fact {{ margin: 0; font-size: 13px; line-height: 1.6; color: var(--text); }}
+  .digest-logic {{ font-size: 12.5px; line-height: 1.5; color: var(--muted); background: var(--card); padding: 7px 9px; border-radius: 8px; border-left: 3px solid var(--accent2); }}
+  .imp-row {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }}
+  .imp-pill {{ font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 999px; }}
+  .imp-bull {{ background: rgba(16,185,129,.18); color: #34d399; }}
+  .imp-bear {{ background: rgba(244,63,94,.18); color: #fb7185; }}
+  .imp-neu {{ background: rgba(245,158,11,.18); color: #fbbf24; }}
+  body.light .imp-bull {{ color: #166534; }}
+  body.light .imp-bear {{ color: #991b1b; }}
+  body.light .imp-neu {{ color: #92400e; }}
   a {{ color: var(--text); text-decoration: none; }}
   a:hover {{ color: var(--accent); text-decoration: underline; }}
 
@@ -727,11 +791,15 @@ def _render_html(
     <div class="grid" id="cardGrid">{"".join(cards)}</div>
     </div>
 
-    <!-- 3. 全球权威财经头条 -->
+    <!-- 3. 全球权威财经头条（AI 精读卡置顶 + 原始信源折叠备查） -->
     <div class="m-section m-sec-news">
+    {ai_digest_html}
     <div class="panel">
-      <h3 style="margin:0 0 12px;font-size:16px;">全球权威财经头条（Bloomberg / Reuters 中文精选 + 国内宏观）</h3>
-      <ul class="hl-list" style="font-size:13px;">{hl_items}</ul>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h3 style="margin:0;font-size:15px;">原始财经快讯信源（Bloomberg / Reuters / 国内宏观）</h3>
+        <button class="mini-btn" id="toggleRawNewsBtn">展开原文链接</button>
+      </div>
+      <ul class="hl-list" id="rawNewsList" style="font-size:12.5px;margin-top:12px;display:{'none' if ai_digest_html else 'block'};">{hl_items}</ul>
     </div>
     <div id="mobileLessonMount"></div>
     </div>
@@ -952,6 +1020,16 @@ def _render_html(
       const open = fullHistWrap.style.display === 'none';
       fullHistWrap.style.display = open ? 'block' : 'none';
       toggleHistBtn.textContent = open ? '收起10日数字表' : '展开10日数字表';
+    }});
+  }}
+  const toggleRawBtn = document.getElementById('toggleRawNewsBtn');
+  const rawNewsList = document.getElementById('rawNewsList');
+  if (toggleRawBtn && rawNewsList) {{
+    if (rawNewsList.style.display !== 'none') toggleRawBtn.textContent = '收起原文链接';
+    toggleRawBtn.addEventListener('click', () => {{
+      const open = rawNewsList.style.display === 'none';
+      rawNewsList.style.display = open ? 'block' : 'none';
+      toggleRawBtn.textContent = open ? '收起原文链接' : '展开原文链接';
     }});
   }}
 

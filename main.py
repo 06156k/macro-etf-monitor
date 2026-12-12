@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import yaml
 
+from src.ai_digest import generate_ai_macro_digest
 from src.analyzer import analyze_etf, compute_allocation, compute_allocation_history
 from src.fetcher import fetch_etf_history
 from src.news import fetch_macro_news
@@ -41,11 +42,17 @@ def run(config_path: str | Path = "config.yaml") -> None:
         cfg["etfs"], dfs_by_code, days=10, rebalance_threshold=rebalance_threshold
     )
     news_data = fetch_macro_news(cfg["etfs"])
+    ai_digest = generate_ai_macro_digest(results, news_data)
     md_path, html_path = generate_reports(
-        results, macro=macro, news_data=news_data, alloc_history=alloc_history, report_dir=report_dir
+        results,
+        macro=macro,
+        news_data=news_data,
+        alloc_history=alloc_history,
+        ai_digest=ai_digest,
+        report_dir=report_dir,
     )
     print(f"宏观风向: {macro['regime']} (温度计 {macro['risk_temp']}/100)")
-    print(f"已抓取财经新闻: {news_data['total_fetched']} 条")
+    print(f"已抓取财经新闻: {news_data['total_fetched']} 条 | AI 精读卡: {len(ai_digest.get('cards', [])) if ai_digest else 0} 张")
     print(f"日报已生成:\n- Markdown: {md_path}\n- HTML: {html_path}")
 
 

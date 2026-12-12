@@ -38,6 +38,8 @@ jobs:
         run: pip install pandas pyyaml requests
 
       - name: 拉取最新行情与国际新闻并生成看板
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
           python main.py
           mkdir -p public
