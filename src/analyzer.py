@@ -166,7 +166,7 @@ def analyze_etf(
     if qdii:
         checklist.append({"status": "warn", "text": "QDII买入前核对溢价率(<3%)"})
     else:
-        checklist.append({"status": "pass", "text": "场内高流动性，周五再平衡"})
+        checklist.append({"status": "pass", "text": "场内高流动性，周一尾盘再平衡"})
 
     recent30 = data.tail(30)[["date", "close", "ma20"]].fillna(0.0).to_dict(orient="records")
 

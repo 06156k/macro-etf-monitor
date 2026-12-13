@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import html
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -538,7 +538,9 @@ def _render_html(
     lessons_json = json.dumps(MACRO_LESSONS, ensure_ascii=False)
     risk_temp = macro.get("risk_temp", 50)
     rebalance_th = macro.get("rebalance_threshold", 10)
-    day_idx = datetime.now().timetuple().tm_yday % len(MACRO_LESSONS)
+    now_bj = datetime.now(timezone(timedelta(hours=8)))
+    updated_at = now_bj.strftime("%m-%d %H:%M")
+    day_idx = now_bj.timetuple().tm_yday % len(MACRO_LESSONS)
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -593,9 +595,13 @@ def _render_html(
     box-shadow: 0 8px 30px rgba(0,0,0,.18);
   }}
   .topbar h1 {{
-    margin: 0; font-size: 20px;
+    margin: 0; font-size: 20px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
     background: linear-gradient(90deg, var(--accent), var(--accent2));
     -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }}
+  .upd-tag {{
+    font-size: 11px; font-weight: 500; -webkit-text-fill-color: var(--muted);
+    color: var(--muted); background: var(--sub); padding: 2px 7px; border-radius: 999px;
   }}
   .muted {{ color: var(--muted); }}
   .xs {{ font-size: 12px; }}
@@ -864,7 +870,7 @@ def _render_html(
   <div class="wrap">
     <div class="topbar">
       <div class="topbar-title">
-        <h1>宏观ETF · {report_date[5:]}</h1>
+        <h1>宏观ETF · {report_date[5:]} <span class="upd-tag">刷新于 {updated_at}</span></h1>
         <div class="muted xs topbar-sub">6大互相对冲资产 · 连续2日MA20防假突破 · 路透/彭博中文精选</div>
       </div>
       <div class="actions">
@@ -890,7 +896,7 @@ def _render_html(
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong>次日建议动态配置比例（合计 100%）</strong>
-          <span class="xs muted">纪律：偏离 ≥ {rebalance_th}% 或周五再平衡</span>
+          <span class="xs muted">纪律：偏离 ≥ {rebalance_th}% 或周一尾盘再平衡</span>
         </div>
         <div class="alloc-bar">{"".join(bar_segments)}</div>
         <div class="alloc-legend">{"".join(legend_items)}</div>
