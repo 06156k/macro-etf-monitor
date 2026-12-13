@@ -61,6 +61,17 @@ def generate_ai_macro_digest(
 请严格按以下 JSON 格式输出（不要输出任何多余文字或 Markdown 代码块标记）：
 {{
   "one_line_summary": "一段 140-200 字的今日宏观全景总评：把海外（美联储/美债/汇率/美股）与国内（政策/消费/科技/债市）的主线串成一个连贯故事，解释为什么今天市场呈现这种分化。",
+  "bull_bear_debate": {{
+    "bull_points": [
+      "看多研究员观点1（40-65字：当前市场最硬的上涨催化或资金支撑是什么）",
+      "看多研究员观点2（40-65字：哪类资产具备顺势盈利的宏观护城河）"
+    ],
+    "bear_points": [
+      "看空研究员泼冷水1（40-65字：当前最容易被忽视的下跌风险或反转隐患是什么）",
+      "看空研究员泼冷水2（40-65字：如果追高或重仓可能踩什么坑）"
+    ],
+    "risk_verdict": "风控经理一句话裁决（40-65字：综合多空双方，给小白最克制的一句仓位纪律建议）"
+  }},
   "cards": [
     {{
       "title": "精炼中文事件标题（22字以内）",
@@ -77,7 +88,7 @@ def generate_ai_macro_digest(
 }}
 
 要求：
-1. cards 生成 **5 到 6 张**，尽量覆盖美股/美联储、A股政策与消费、科技/AI、黄金/汇率/地缘、国债/红利防守等不同维度。
+1. cards 生成 **4 到 5 张**，尽量覆盖美股/美联储、A股政策与消费、科技/AI、黄金/汇率/地缘、国债/红利防守等不同维度。
 2. impacts 中的 etf 必须严格从以下 6 个名称中选择：纳指ETF、科技50ETF、消费ETF、红利低波ETF、黄金ETF、30年国债ETF。
 3. direction 只能是 "利好"、"利空" 或 "中性"。
 4. 语言通俗专业、有血有肉，严禁编造快讯里没有提及的虚假数据，不构成投资建议。"""
@@ -98,10 +109,10 @@ def generate_ai_macro_digest(
                     {"role": "user", "content": prompt},
                 ],
                 "temperature": 0.35,
-                "max_tokens": 3000,
+                "max_tokens": 2400,
                 "response_format": {"type": "json_object"},
             },
-            timeout=45.0,
+            timeout=90.0,
         )
         resp.raise_for_status()
         content = resp.json()["choices"][0]["message"]["content"]

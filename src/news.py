@@ -136,10 +136,11 @@ def fetch_macro_news(
         by_code[code] = matched
 
     final_headlines = headlines[:18]
-    # 仅对最终展示的英文国际媒体标题做自动中文翻译（速度快、保留原链接）
-    _translate_items_to_zh(final_headlines, timeout=timeout)
+    # 一次性合并批量翻译所有展示的英文国际标题（1 次请求 < 1 秒，替代逐条串行请求）
+    all_to_translate = list(final_headlines)
     for items_list in by_code.values():
-        _translate_items_to_zh(items_list, timeout=timeout)
+        all_to_translate.extend(items_list)
+    _translate_items_to_zh(all_to_translate, timeout=timeout)
 
     return {
         "headlines": final_headlines,
@@ -154,14 +155,30 @@ def _needs_translation(text: str) -> bool:
 
 
 def _translate_items_to_zh(items: List[Dict[str, str]], timeout: float = 5.0) -> None:
+    unique_en: List[str] = []
+    seen = set()
     for item in items:
-        title = item.get("title", "")
-        if not title or not _needs_translation(title):
-            continue
-        zh = _translate_en_to_zh(title, timeout=timeout)
-        if zh:
-            item["orig_title"] = title
-            item["title"] = zh
+        t = item.get("title", "")
+        if t and _needs_translation(t) and t not in seen:
+            seen.add(t)
+            unique_en.append(t)
+    if not unique_en:
+        return
+
+    # 合并为一次请求批量翻译，按行拆分映射
+    joined = "\n".join(unique_en)
+    translated_all = _translate_en_to_zh(joined, timeout=timeout)
+    if not translated_all:
+        return
+    zh_lines = [line.strip() for line in translated_all.splitlines() if line.strip()]
+    if len(zh_lines) != len(unique_en):
+        return
+    mapping = dict(zip(unique_en, zh_lines))
+    for item in items:
+        t = item.get("title", "")
+        if t in mapping:
+            item["orig_title"] = t
+            item["title"] = mapping[t]
 
 
 def _translate_en_to_zh(text: str, timeout: float = 5.0) -> str:

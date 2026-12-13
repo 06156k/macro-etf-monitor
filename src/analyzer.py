@@ -147,6 +147,27 @@ def analyze_etf(
         qdii=qdii,
     )
 
+    # 下单前防冲动 3 项检查清单（借鉴 daily_stock_analysis Action Checklist）
+    checklist: List[Dict[str, str]] = []
+    if confirmed_above_ma20:
+        checklist.append({"status": "pass", "text": "连续2日站稳MA20生命线"})
+    elif confirmed_below_ma20:
+        checklist.append({"status": "fail", "text": "跌破MA20，严禁逆势抄底"})
+    else:
+        checklist.append({"status": "warn", "text": "均线临界点，等次日确认"})
+
+    if rsi6 >= 80:
+        checklist.append({"status": "warn", "text": f"RSI={rsi6:.0f}短线过热，勿一次性追高"})
+    elif rsi6 <= 20:
+        checklist.append({"status": "warn", "text": f"RSI={rsi6:.0f}超卖，关注企稳信号"})
+    else:
+        checklist.append({"status": "pass", "text": f"RSI={rsi6:.0f}情绪健康不拥挤"})
+
+    if qdii:
+        checklist.append({"status": "warn", "text": "QDII买入前核对溢价率(<3%)"})
+    else:
+        checklist.append({"status": "pass", "text": "场内高流动性，周五再平衡"})
+
     recent30 = data.tail(30)[["date", "close", "ma20"]].fillna(0.0).to_dict(orient="records")
 
     return {
@@ -182,6 +203,7 @@ def analyze_etf(
         "score": score,
         "stance": stance,
         "plain_logic": plain_logic,
+        "checklist": checklist,
         "signals": signals or ["暂无显著强势信号"],
         "risks": risks or ["暂无显著风险信号"],
         "recent30": recent30,

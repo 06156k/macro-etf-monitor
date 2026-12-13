@@ -33,6 +33,7 @@ def generate_reports(
     news_data: Optional[Dict[str, Any]] = None,
     alloc_history: Optional[List[Dict[str, Any]]] = None,
     ai_digest: Optional[Dict[str, Any]] = None,
+    backtest_data: Optional[Dict[str, Any]] = None,
     report_dir: str | Path = "reports",
 ) -> Tuple[Path, Path]:
     out_dir = Path(report_dir)
@@ -45,8 +46,8 @@ def generate_reports(
 
     news_data = news_data or {"headlines": [], "by_code": {}, "total_fetched": 0}
     alloc_history = alloc_history or []
-    md_text = _render_markdown(report_date, results, macro, news_data, alloc_history, ai_digest)
-    html_text = _render_html(report_date, results, macro, news_data, alloc_history, ai_digest)
+    md_text = _render_markdown(report_date, results, macro, news_data, alloc_history, ai_digest, backtest_data)
+    html_text = _render_html(report_date, results, macro, news_data, alloc_history, ai_digest, backtest_data)
 
     md_path.write_text(md_text, encoding="utf-8")
     html_path.write_text(html_text, encoding="utf-8")
@@ -61,6 +62,7 @@ def _render_markdown(
     news_data: Dict[str, Any],
     alloc_history: List[Dict[str, Any]],
     ai_digest: Optional[Dict[str, Any]] = None,
+    backtest_data: Optional[Dict[str, Any]] = None,
 ) -> str:
     lines = [
         f"# 全球宏观对冲 ETF 每日决策简报（{report_date}）",
@@ -76,6 +78,16 @@ def _render_markdown(
             f"| {r['code']} | {r['name']} | {r['role']} | {r['close']} | {r['pct_chg']:+.2f}% | "
             f"{r['mom_20']:+.1f}% | {r['score']} | **{r['target_weight']}%** | {r['stance']} |"
         )
+    if backtest_data:
+        lines.extend([
+            "",
+            f"## 过去 1 年真实历史回测（{backtest_data['start_date']} ~ {backtest_data['end_date']}，每周调仓，含 {backtest_data['cost_bps']}bps 磨损）",
+            "",
+            f"- **动态宏观对冲策略**：累计 `{backtest_data['strategy_return']:+.2f}%` | 年化 `{backtest_data['strategy_annual']:+.2f}%` | 最大回撤 `-{backtest_data['strategy_mdd']:.2f}%` | 夏普 `{backtest_data['strategy_sharpe']}`（共调仓 {backtest_data['rebalance_count']} 次）",
+            f"- **6 只等权不动基准**：累计 `{backtest_data['bench_return']:+.2f}%` | 年化 `{backtest_data['bench_annual']:+.2f}%` | 最大回撤 `-{backtest_data['bench_mdd']:.2f}%` | 夏普 `{backtest_data['bench_sharpe']}`",
+            f"- **超额收益**：`{backtest_data['excess_return']:+.2f}%`",
+            "",
+        ])
     if ai_digest and ai_digest.get("cards"):
         lines.extend(["", "## 今日 AI 宏观精读（免跳外链）", ""])
         if ai_digest.get("one_line_summary"):
@@ -185,6 +197,60 @@ def _build_svg_chart(code: str, recent30: List[Dict[str, Any]], width: int = 440
     </div>"""
 
 
+def _build_backtest_panel(bt: Optional[Dict[str, Any]]) -> str:
+    """绘制 1 年真实历史回测 KPI 卡片 + 纯 SVG 双线净值对比图。"""
+    if not bt or not bt.get("curve") or len(bt["curve"]) < 2:
+        return ""
+
+    curve = bt["curve"]
+    width, height = 680, 185
+    pad_x, pad_y = 14, 22
+    plot_w = width - pad_x * 2
+    plot_h = height - pad_y * 2
+    vals = [p["s"] for p in curve] + [p["b"] for p in curve] + [0.0]
+    vmin, vmax = min(vals), max(vals)
+    span = (vmax - vmin) or 1.0
+    n = len(curve)
+
+    def _xy(idx: int, val: float) -> Tuple[float, float]:
+        x = pad_x + (plot_w * idx / (n - 1))
+        y = pad_y + plot_h * (1.0 - (val - vmin) / span)
+        return round(x, 1), round(y, 1)
+
+    s_pts = " ".join(f"{x},{y}" for x, y in (_xy(i, p["s"]) for i, p in enumerate(curve)))
+    b_pts = " ".join(f"{x},{y}" for x, y in (_xy(i, p["b"]) for i, p in enumerate(curve)))
+    zero_y = _xy(0, 0.0)[1]
+    ex_cls = "up" if bt["excess_return"] >= 0 else "down"
+    sr_cls = "up" if bt["strategy_return"] >= 0 else "down"
+
+    return f"""
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+        <div>
+          <strong style="font-size:16px;">🧪 过去 1 年真实历史回测验证（无未来函数）</strong>
+          <div class="xs muted">{bt['start_date']} ~ {bt['end_date']} · 共 {bt['trading_days']} 交易日 · 实际调仓 {bt['rebalance_count']} 次 · 含 {bt['cost_bps']}bps 交易磨损</div>
+        </div>
+        <div class="xs muted"><i class="dot close-dot"></i>动态对冲策略 <i class="dot ma-dot"></i>6只等权不动</div>
+      </div>
+      <div class="bt-kpis">
+        <div><span>策略累计收益</span><strong class="{sr_cls}">{bt['strategy_return']:+.2f}%</strong><small class="muted">等权 {bt['bench_return']:+.2f}%</small></div>
+        <div><span>跑赢等权基准</span><strong class="{ex_cls}">{bt['excess_return']:+.2f}%</strong><small class="muted">年化 {bt['strategy_annual']:+.1f}%</small></div>
+        <div><span>策略最大回撤</span><strong>-{bt['strategy_mdd']:.2f}%</strong><small class="muted">等权 -{bt['bench_mdd']:.2f}%</small></div>
+        <div><span>夏普比率</span><strong>{bt['strategy_sharpe']}</strong><small class="muted">等权 {bt['bench_sharpe']}</small></div>
+      </div>
+      <div class="chart-box" style="margin-bottom:0;">
+        <svg viewBox="0 0 {width} {height}" class="trend-svg" style="height:170px;" role="img" aria-label="1年回测收益曲线">
+          <line x1="{pad_x}" y1="{zero_y}" x2="{width - pad_x}" y2="{zero_y}" class="grid-line" />
+          <polyline fill="none" class="line-ma" points="{b_pts}" />
+          <polyline fill="none" class="line-close" points="{s_pts}" />
+          <text x="{width - pad_x}" y="14" text-anchor="end" class="axis-txt">最高 {vmax:+.1f}%</text>
+          <text x="{width - pad_x}" y="{height - 4}" text-anchor="end" class="axis-txt">最低 {vmin:+.1f}%</text>
+          <text x="{pad_x}" y="{zero_y - 4}" class="axis-txt">0% 基准线</text>
+        </svg>
+      </div>
+    </div>"""
+
+
 def _render_html(
     report_date: str,
     results: List[Dict[str, Any]],
@@ -192,6 +258,7 @@ def _render_html(
     news_data: Dict[str, Any],
     alloc_history: List[Dict[str, Any]],
     ai_digest: Optional[Dict[str, Any]] = None,
+    backtest_data: Optional[Dict[str, Any]] = None,
 ) -> str:
     by_code = news_data.get("by_code", {})
     headlines = news_data.get("headlines", [])
@@ -236,6 +303,13 @@ def _render_html(
         risk_li = "".join(f"<li>{html.escape(s)}</li>" for s in r["risks"])
         svg_chart = _build_svg_chart(r["code"], r.get("recent30", []))
 
+        chk_pills = []
+        for ck in r.get("checklist", []):
+            st = ck.get("status", "pass")
+            ico = "✅" if st == "pass" else ("⚠️" if st == "warn" else "❌")
+            chk_pills.append(f'<span class="chk-pill chk-{st}">{ico} {html.escape(ck.get("text", ""))}</span>')
+        checklist_html = f'<div class="chk-row">{"".join(chk_pills)}</div>' if chk_pills else ""
+
         matched_news = by_code.get(r["code"], [])
         if matched_news:
             news_li = "".join(
@@ -268,6 +342,7 @@ def _render_html(
           </div>
           <div class="card-body">
           <div class="plain-box"><strong>人话逻辑：</strong>{html.escape(r['plain_logic'])}</div>
+          {checklist_html}
           <div class="metrics">
             <div><span>收盘价</span><strong>{r['close']}</strong></div>
             <div><span>日涨跌幅</span><strong class="{chg_cls}">{r['pct_chg']:+.2f}%</strong></div>
@@ -315,6 +390,19 @@ def _render_html(
               {watch_html}
               <div class="imp-row">{"".join(pills)}</div>
             </article>""")
+        debate_html = ""
+        debate = ai_digest.get("bull_bear_debate") or {}
+        if debate.get("bull_points") or debate.get("bear_points"):
+            b_li = "".join(f"<li>{html.escape(str(x))}</li>" for x in debate.get("bull_points", []))
+            s_li = "".join(f"<li>{html.escape(str(x))}</li>" for x in debate.get("bear_points", []))
+            verdict = html.escape(str(debate.get("risk_verdict", "")))
+            debate_html = f"""
+      <div class="debate-grid">
+        <div class="debate-col bull-col"><h5>🟢 看多研究员（最强催化）</h5><ul>{b_li}</ul></div>
+        <div class="debate-col bear-col"><h5>🔴 看空研究员（泼冷水排雷）</h5><ul>{s_li}</ul></div>
+      </div>
+      {f'<div class="verdict-box"><strong>⚖️ 风控经理裁决：</strong>{verdict}</div>' if verdict else ''}"""
+
         ai_digest_html = f"""
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
@@ -322,6 +410,7 @@ def _render_html(
         <span class="xs muted">DeepSeek 深度提炼 · 路透 / 彭博 / 国内政策</span>
       </div>
       {f'<div class="plain-box" style="margin-bottom:12px;line-height:1.7;"><strong>🌐 今日全景总评：</strong>{one_line}</div>' if one_line else ''}
+      {debate_html}
       <div class="digest-grid">{"".join(digest_cards)}</div>
     </div>"""
 
@@ -423,6 +512,8 @@ def _render_html(
         </table>
       </div>
     </div>"""
+
+    backtest_panel_html = _build_backtest_panel(backtest_data)
 
     detail_map = {
         r["code"]: {
@@ -627,6 +718,28 @@ def _render_html(
   .digest-fact {{ margin: 0; font-size: 13px; line-height: 1.6; color: var(--text); }}
   .digest-logic {{ font-size: 12.5px; line-height: 1.6; color: var(--muted); background: var(--card); padding: 8px 10px; border-radius: 8px; border-left: 3px solid var(--accent2); }}
   .digest-watch {{ font-size: 12.5px; line-height: 1.55; color: var(--text); background: rgba(56,189,248,.1); padding: 7px 10px; border-radius: 8px; border-left: 3px solid var(--accent); }}
+  .debate-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }}
+  @media (max-width: 680px) {{ .debate-grid {{ grid-template-columns: 1fr; }} }}
+  .debate-col {{ border-radius: 10px; padding: 11px 13px; font-size: 12.5px; line-height: 1.55; }}
+  .debate-col h5 {{ margin: 0 0 6px; font-size: 13px; }}
+  .debate-col ul {{ margin: 0; padding-left: 16px; }}
+  .bull-col {{ background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.28); }}
+  .bear-col {{ background: rgba(244,63,94,.12); border: 1px solid rgba(244,63,94,.28); }}
+  .verdict-box {{ background: var(--sub); border-left: 3px solid var(--ma); border-radius: 8px; padding: 9px 12px; font-size: 12.5px; line-height: 1.55; margin-bottom: 12px; }}
+  .chk-row {{ display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }}
+  .chk-pill {{ font-size: 11px; padding: 3px 8px; border-radius: 6px; font-weight: 600; }}
+  .chk-pass {{ background: rgba(16,185,129,.15); color: #34d399; }}
+  .chk-warn {{ background: rgba(245,158,11,.16); color: #fbbf24; }}
+  .chk-fail {{ background: rgba(244,63,94,.16); color: #fb7185; }}
+  body.light .chk-pass {{ color: #166534; }}
+  body.light .chk-warn {{ color: #92400e; }}
+  body.light .chk-fail {{ color: #991b1b; }}
+  .bt-kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }}
+  @media (max-width: 640px) {{ .bt-kpis {{ grid-template-columns: repeat(2, 1fr); }} }}
+  .bt-kpis div {{ background: var(--sub); border-radius: 10px; padding: 9px 11px; }}
+  .bt-kpis span {{ display: block; font-size: 11px; color: var(--muted); }}
+  .bt-kpis strong {{ display: block; font-size: 16px; margin: 2px 0; }}
+  .bt-kpis small {{ font-size: 11px; }}
   .imp-row {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }}
   .imp-pill {{ font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 999px; }}
   .imp-bull {{ background: rgba(16,185,129,.18); color: #34d399; }}
@@ -786,6 +899,7 @@ def _render_html(
     </div>
     <div class="m-section m-sec-trend">
 {trend_panel_html}
+{backtest_panel_html}
     </div>
     <!-- 2. 6只ETF详情与走势卡片（手机端默认紧凑折叠，点击展开） -->
     <div class="m-section m-sec-home">

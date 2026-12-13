@@ -1,5 +1,5 @@
 # 全球宏观对冲 ETF 动态配置监控配置
-lookback_days: 120
+lookback_days: 280
 cache_dir: data
 report_dir: reports
 rebalance_threshold: 10  # 建议仓位与当前仓位偏离 >= 10% 时再考虑调仓
